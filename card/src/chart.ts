@@ -173,6 +173,16 @@ export function alignedAxes(
   };
 }
 
+/** Below this, an amount reads as zero, in kWh or money. */
+const NOTHING = 0.0005;
+
+/** Whether a value does not read as zero. */
+const visible = (value: number | null | undefined): value is number =>
+  value !== null && value !== undefined && Math.abs(value) >= NOTHING;
+
+/** Whether a series has a value in its period that does not read as zero. */
+export const occurs = (values: Array<number | null>): boolean => values.some(visible);
+
 /** Bars of one stack. The outermost bar of each side gets the rounded cap. */
 function stackedBars(series: ChartSeries[], slots: number[], stack: string, compare: boolean) {
   return series.map((item, k) => ({
@@ -186,12 +196,18 @@ function stackedBars(series: ChartSeries[], slots: number[], stack: string, comp
     color: withAlpha(item.color, compare ? 0x32 / 255 : 0x7f / 255),
     itemStyle: { borderColor: compare ? withAlpha(item.color, 0x7f / 255) : item.color },
     data: item.values.map((value, i) => {
-      const outer = series
-        .slice(k + 1)
-        .every((other) => Math.sign(other.values[i] ?? 0) !== Math.sign(value ?? 0));
+      const shown = visible(value);
+      const outer =
+        shown &&
+        series
+          .slice(k + 1)
+          .every((other) => {
+            const next = other.values[i];
+            return !visible(next) || Math.sign(next) !== Math.sign(value);
+          });
       return {
-        value: [slots[i], value],
-        itemStyle: !value
+        value: [slots[i], shown ? value : value === null ? null : 0],
+        itemStyle: !shown
           ? { borderWidth: 0 }
           : outer
             ? { borderRadius: value > 0 ? [4, 4, 0, 0] : [0, 0, 4, 4] }
@@ -258,13 +274,6 @@ export function timeAxis(axis: TimeAxis): Record<string, unknown> {
 /** The data and options for `ha-chart-base`. Values can be negative, for
  * example a heat pump's saving in a month of cheap gas: those bars stack
  * downwards. Series are told apart by their ids, never by their names. */
-/** Below this, an amount reads as zero, in kWh or money. */
-const NOTHING = 0.0005;
-
-/** Whether a series has a value in its period that does not read as zero. */
-export const occurs = (values: Array<number | null>): boolean =>
-  values.some((value) => value !== null && Math.abs(value) >= NOTHING);
-
 export function barChart(chart: ChartInput) {
   // The legend names only what occurs: a series without a value in the
   // selection or the comparison, or a line without one, is left out.
@@ -406,7 +415,12 @@ export function barChart(chart: ChartInput) {
     // pointer stays ECharts' dashed line, which HA's chart theme colors.
     tooltip: { trigger: "axis", formatter: tooltip },
   };
-  return { data, options };
+  // ha-chart-base updates series with ECharts' replaceMerge, which keeps
+  // existing ids at their old indices and appends new ones. A change in the
+  // ordered series ids needs a fresh chart so stacks keep their order,
+  // compared bars stay on the left, and a second y-axis comes and goes cleanly.
+  const seriesKey = data.map((series) => series.id).join("\0");
+  return { data, options, seriesKey };
 }
 
 export interface ShareItem {
