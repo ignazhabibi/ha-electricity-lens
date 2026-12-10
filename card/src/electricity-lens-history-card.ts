@@ -14,6 +14,7 @@ import {
   type PropertyValues,
   type TemplateResult,
 } from "lit";
+import { keyed } from "lit/directives/keyed.js";
 
 import { barChart, occurs, watchChart, type ChartLine, type ChartSeries } from "./chart";
 import { consumerColors, palette } from "./colors";
@@ -714,11 +715,14 @@ export class ElectricityLensHistoryCard extends LensCard {
     }
     return html`<div class="chart">
       ${this._chart && this._hasChart
-        ? html`<ha-chart-base
-            .hass=${this.hass}
-            .data=${this._chart.data}
-            .options=${this._chart.options}
-          ></ha-chart-base>`
+        ? keyed(
+            this._chart.seriesKey,
+            html`<ha-chart-base
+              .hass=${this.hass}
+              .data=${this._chart.data}
+              .options=${this._chart.options}
+            ></ha-chart-base>`
+          )
         : nothing}
       ${loaded && !hasData
         ? html`<div class="empty">

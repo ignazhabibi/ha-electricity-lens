@@ -107,6 +107,101 @@ test("the legend names only what occurs in the selection or the comparison", () 
   );
 });
 
+test("seriesKey changes whenever the series list or order changes, and stays stable otherwise", () => {
+  const base = {
+    slots: [0, 86_400_000],
+    axis: { min: 0, max: 86_400_000, language: "en" },
+    labels: ["1", "2"],
+    unit: "kWh",
+    total: "Total",
+    format: String,
+    tick: String,
+  };
+  const withoutSolar = barChart({
+    ...base,
+    series: [
+      { id: "solar", name: "Solar", color: "#ff9800", values: [0, 0] },
+      { id: "cheap", name: "Grid cheap", color: "#90caf9", values: [1, 2] },
+      { id: "grid", name: "Grid normal", color: "#488fc2", values: [3, 4] },
+    ],
+  });
+  const withSolar = barChart({
+    ...base,
+    series: [
+      { id: "solar", name: "Solar", color: "#ff9800", values: [2, 0] },
+      { id: "cheap", name: "Grid cheap", color: "#90caf9", values: [1, 2] },
+      { id: "grid", name: "Grid normal", color: "#488fc2", values: [3, 4] },
+    ],
+  });
+  const sameSeriesDifferentValues = barChart({
+    ...base,
+    series: [
+      { id: "solar", name: "Solar", color: "#ff9800", values: [0, 5] },
+      { id: "cheap", name: "Grid cheap", color: "#90caf9", values: [2, 1] },
+      { id: "grid", name: "Grid normal", color: "#488fc2", values: [6, 3] },
+    ],
+  });
+  const withCompare = barChart({
+    ...base,
+    series: [
+      { id: "solar", name: "Solar", color: "#ff9800", values: [2, 0] },
+      { id: "cheap", name: "Grid cheap", color: "#90caf9", values: [1, 2] },
+      { id: "grid", name: "Grid normal", color: "#488fc2", values: [3, 4] },
+    ],
+    compare: {
+      series: [
+        { id: "solar", name: "Solar", color: "#ff9800", values: [1, 1] },
+        { id: "cheap", name: "Grid cheap", color: "#90caf9", values: [1, 1] },
+        { id: "grid", name: "Grid normal", color: "#488fc2", values: [2, 2] },
+      ],
+      labels: ["a", "b"],
+    },
+  });
+  const withLine = barChart({
+    ...base,
+    series: [
+      { id: "solar", name: "Solar", color: "#ff9800", values: [2, 0] },
+      { id: "cheap", name: "Grid cheap", color: "#90caf9", values: [1, 2] },
+      { id: "grid", name: "Grid normal", color: "#488fc2", values: [3, 4] },
+    ],
+    lines: [{ id: "line_price", name: "Price", color: "#727272", values: [30, 28], format: String }],
+  });
+
+  assert.notEqual(withoutSolar.seriesKey, withSolar.seriesKey);
+  assert.equal(withSolar.seriesKey, sameSeriesDifferentValues.seriesKey);
+  assert.notEqual(withSolar.seriesKey, withCompare.seriesKey);
+  assert.notEqual(withSolar.seriesKey, withLine.seriesKey);
+});
+
+test("stacked bars round only the outermost visible bar on each side, ignoring rounding dust", () => {
+  const chart = barChart({
+    slots: [0, 86_400_000],
+    axis: { min: 0, max: 86_400_000, language: "en" },
+    labels: ["1", "2"],
+    series: [
+      { id: "solar", name: "Solar", color: "#ff9800", values: [5, 2] },
+      { id: "grid", name: "Grid", color: "#488fc2", values: [1e-15, 3] },
+      { id: "export", name: "Export", color: "#8353d1", values: [-1, 0] },
+    ],
+    unit: "kWh",
+    total: "Total",
+    format: String,
+    tick: String,
+  });
+  const [solar, grid, exported] = chart.data as Array<{
+    data: Array<{ value: [number, number | null]; itemStyle?: { borderRadius?: number[]; borderWidth?: number } }>;
+  }>;
+
+  // Slot 0: grid is floating-point dust, so solar is the top positive bar and export is the bottom negative bar.
+  assert.deepEqual(solar.data[0].itemStyle, { borderRadius: [4, 4, 0, 0] });
+  assert.deepEqual(grid.data[0], { value: [0, 0], itemStyle: { borderWidth: 0 } });
+  assert.deepEqual(exported.data[0].itemStyle, { borderRadius: [0, 0, 4, 4] });
+  // Slot 1: grid sits on top of solar, so only grid gets the rounded top corners.
+  assert.equal(solar.data[1].itemStyle, undefined);
+  assert.deepEqual(grid.data[1].itemStyle, { borderRadius: [4, 4, 0, 0] });
+  assert.deepEqual(exported.data[1].itemStyle, { borderWidth: 0 });
+});
+
 test("bars stand at their slot's start on a time axis, as Home Assistant's energy graphs", () => {
   const day = 86_400_000;
   const chart = barChart({
