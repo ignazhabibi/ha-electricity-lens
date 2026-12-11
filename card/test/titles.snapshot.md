@@ -83,3 +83,44 @@ Written by card/test/titles.test.ts. Main column ‖ sidebar.
 - **Kosten**: Stromrechnung ‖ Ø Netzpreis · Ø Strompreis
 - **Heizen**: Wärme · Stromverbrauch · Stromkosten ‖ COP · Wärmepreis
 - **Laden**: Geladene Energie · Ladekosten ‖ Ø Netzpreis · Ø Strompreis
+
+## it: Household only
+
+- **Adesso**: Consumo ‖ Costi di oggi · Consumo di oggi
+- **Consumo**: Consumo ‖ Flusso di energia
+- **Costi**: Bolletta ‖ Prezzo medio rete · Prezzo medio
+
+## it: Price levels and a device
+
+- **Adesso**: Consumo ‖ Costi di oggi · Consumo di oggi
+- **Consumo**: Consumo per fonte · Consumo per dispositivo ‖ Flusso di energia · Mix elettrico
+- **Costi**: Bolletta · Costi per dispositivo ‖ Prezzo medio rete · Prezzo medio · Rete scontata · Risp. tariffa · Ripartizione dei costi
+
+## it: PV with an investment, a device, and a grid power sensor
+
+- **Adesso**: Flusso di potenza · Convenienza ‖ Solare rimanente · Solare domani · Costi di oggi · Consumo di oggi · Solare · Solare
+- **Consumo**: Consumo per fonte · Produzione solare · Consumo per dispositivo ‖ Flusso di energia · Mix elettrico · (energy-self-sufficiency-gauge) · (energy-solar-consumed-gauge)
+- **Costi**: Bolletta · Costi per fonte · Costi per dispositivo ‖ Prezzo medio rete · Prezzo + solare · Ripartizione dei costi · Risparmi
+
+## it: PV, a heat pump with two meters compared with gas, a car compared with a combustion car
+
+- **Adesso**: Flusso di potenza · Convenienza ‖ Costi di oggi · Consumo di oggi
+- **Consumo**: Consumo per fonte · Produzione solare · Consumo per dispositivo ‖ Flusso di energia · Mix elettrico · (energy-self-sufficiency-gauge) · (energy-solar-consumed-gauge)
+- **Costi**: Bolletta · Costi per fonte · Costi per dispositivo ‖ Prezzo medio rete · Prezzo + solare · Rete scontata · Risp. tariffa · Ripartizione dei costi · Risparmi
+- **Riscaldamento**: Calore · Elettricità · Costi elettrici ‖ COP · Prezzo calore · Mix elettrico · COP per dispositivo · Risparmi
+- **Ricarica**: Energia caricata · Costi di ricarica ‖ Prezzo medio rete · Prezzo + solare · Mix elettrico · Risparmi
+
+## it: A heat pump with two meters and heat meters that are no devices
+
+- **Adesso**: Convenienza ‖ Costi di oggi · Consumo di oggi
+- **Consumo**: Consumo ‖ Flusso di energia
+- **Costi**: Bolletta ‖ Prezzo medio rete · Prezzo medio · Risparmi
+- **Riscaldamento**: Calore · Elettricità · Costi elettrici ‖ COP · Prezzo calore · Elettricità per dispositivo · Ripartizione del calore · Risparmi
+
+## it: A heat pump with one meter in a new build, a second car without comparison
+
+- **Adesso**: Consumo ‖ Costi di oggi · Consumo di oggi
+- **Consumo**: Consumo ‖ Flusso di energia
+- **Costi**: Bolletta ‖ Prezzo medio rete · Prezzo medio
+- **Riscaldamento**: Calore · Elettricità · Costi elettrici ‖ COP · Prezzo calore
+- **Ricarica**: Energia caricata · Costi di ricarica ‖ Prezzo medio rete · Prezzo medio
