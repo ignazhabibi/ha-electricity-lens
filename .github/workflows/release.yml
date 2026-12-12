@@ -75,8 +75,11 @@ jobs:
           echo "$NOTES"
           echo "${DELIMITER}"
         } >> "$GITHUB_OUTPUT"
+    - name: Package integration archive
+      run: git archive --format=zip --output=electricity_lens.zip HEAD:custom_components/electricity_lens
     - name: GitHub Release
       uses: softprops/action-gh-release@v3
       with:
+        files: electricity_lens.zip
         body: ${{ steps.release_notes.outputs.body }}
         generate_release_notes: false

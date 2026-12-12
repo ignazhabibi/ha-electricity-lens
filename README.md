@@ -3,6 +3,7 @@
 # Electricity Lens
 
 [![Release](https://img.shields.io/github/v/release/ignazhabibi/ha-electricity-lens)](https://github.com/ignazhabibi/ha-electricity-lens/releases)
+[![Marketplace](https://img.shields.io/badge/Marketplace-available-41BDF5.svg)](https://www.home-assistant.io/integrations/marketplace)
 
 **What your electricity really costs, where it comes from, and whether your
 solar panels, heat pump, and electric car pay off.**
@@ -96,7 +97,7 @@ service and sends no data anywhere.
 
 ## Installation
 
-[![Open your Home Assistant instance and open Electricity Lens in the Marketplace.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=ignazhabibi&repository=ha-electricity-lens&category=integration)
+[![Open your Home Assistant instance and open Electricity Lens in the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=ignazhabibi&repository=ha-electricity-lens&category=integration)
 
 1. Set up the energy dashboard with grid import and electricity price, your
    solar production, and the meters of heat pump and wallbox under
