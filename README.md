@@ -97,31 +97,33 @@ service and sends no data anywhere.
 
 ## Installation
 
+### Marketplace (recommended)
+
 [![Open your Home Assistant instance and open Electricity Lens in the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=ignazhabibi&repository=ha-electricity-lens&category=integration)
 
-1. Set up the energy dashboard with grid import and electricity price, your
-   solar production, and the meters of heat pump and wallbox under
-   *Individual devices*.
-2. Install Electricity Lens from the Marketplace: **Settings › Marketplace**,
-   search for *Electricity Lens*, and choose **Install**.
-3. Restart Home Assistant.
-4. Add the integration:
-   [![Open your Home Assistant instance and start setting up Electricity Lens.](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=electricity_lens)
-   or **Settings › Devices & services › Add integration › Electricity Lens**.
-5. Follow the [setup](#setup).
-6. Add the dashboard: **Settings › Dashboards › Add dashboard**, under
-   *Community dashboards*: **Electricity Lens**. The cards are in the card
-   picker as well. There is no dashboard resource to add: the integration
-   serves the cards itself and updates them with the integration.
+1. Select the button above, or go to **Settings › Marketplace**, search for
+   **Electricity Lens**, and choose **Install**.
+2. Restart Home Assistant when prompted.
 
-The past is computed in the background right after setup; on weaker hardware
-this can take a while (see the note at the top).
+The Marketplace is built into Home Assistant 2026.11 and newer (available to
+administrators, no GitHub account required; on 2026.10, use HACS).
+
+### Manual installation
+
+1. Download `electricity_lens.zip` from the
+   [latest release](https://github.com/ignazhabibi/ha-electricity-lens/releases).
+2. Extract its contents into `custom_components/electricity_lens/` in your Home
+   Assistant configuration directory.
+3. Restart Home Assistant.
 
 ## Setup
 
-The setup asks only for what Home Assistant cannot know, such as what the heat
-pump cost extra or what gas cost on average. A step appears only when your
-household needs it.
+[![Open your Home Assistant instance and start setting up Electricity Lens.](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=electricity_lens)
+
+Select the button above, or go to **Settings › Devices & services › Add
+integration › Electricity Lens**. The setup asks only for what Home Assistant
+cannot know, such as what the heat pump cost extra or what gas cost on
+average. A step appears only when your household needs it.
 
 1. **Overview**: what the energy dashboard provides, and which savings to
    evaluate. The household is always computed; solar, heat pump, and electric
@@ -168,7 +170,14 @@ household needs it.
    charging at home the employer pays per kWh; it is income of the car, and
    also counts under *Values from now on*.
 
-Then assign areas to the new devices if you like.
+Then assign areas to the new devices if you like. The past is computed in the
+background right after setup; on weaker hardware this can take a while (see the
+note at the top).
+
+Finally, add the dashboard under **Settings › Dashboards › Add dashboard**,
+under *Community dashboards*: **Electricity Lens**. The cards are in the card
+picker as well. There is no dashboard resource to add: the integration serves
+the cards itself and updates them with the integration.
 
 ## The dashboard
 
