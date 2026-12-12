@@ -705,6 +705,350 @@ TEXTS: dict[str, dict[str, Any]] = {
             ),
         },
     },
+    "it": {
+        "categories": {
+            "pv": "Solare",
+            "heat_pump": "Pompa di calore",
+            "wallbox": "Auto elettrica",
+        },
+        "add": {
+            "pv": "Aggiungi solare",
+            "heat_pump": "Aggiungi pompa di calore",
+            "wallbox": "Aggiungi auto elettrica",
+        },
+        "overview": {
+            "title": "Electricity Lens",
+            "description": "Calcola consumo, mix elettrico e costi della casa e di ogni dispositivo. Se vuoi, anche quanto hanno fatto risparmiare pannelli solari, pompa di calore e auto elettrica, e quando si ripagano.\n\nDalla tua plancia energetica:\n{grid} Prelievo dalla rete con prezzo dell'elettricità\n{export} Immissione\n{compensation} Compenso di immissione\n✓ Produzione solare: {solar} fonti\n{battery} Batteria\n✓ Singoli dispositivi: {devices}",
+            "no_devices": "Pompa di calore e auto elettrica richiedono singoli dispositivi nella [plancia energetica](/config/energy).",
+            "no_solar": "Il solare richiede la produzione solare nella [plancia energetica](/config/energy).",
+            "household_only": "Senza produzione solare e singoli dispositivi nella [plancia energetica](/config/energy) si calcola solo la casa.",
+            "categories": "Quali risparmi vuoi valutare? (facoltativo)",
+        },
+        "household": {
+            "title": "Casa",
+            "description": "Facoltativo. La quota fissa si aggiunge ai costi della rete. Le ore economiche e care si ricavano da sole dal tuo prezzo della rete.",
+        },
+        "options": {
+            "title": "Cosa vuoi cambiare?",
+            "household": "Quota fissa",
+            "household_description": "Una nuova quota fissa vale dalla prossima ora piena.",
+            "recompute": "Ricalcola tutto con i dati attuali: la casa e tutti i risparmi. Per esempio dopo aver corretto una lettura sbagliata nelle statistiche. I tuoi valori restano come sono.",
+        },
+        "statistics": {
+            "household": "Casa",
+            "other": "Altro",
+            "area_grid": "Rete",
+            "area_solar": "Solare",
+            "energy": "consumo",
+            "solar": "energia solare",
+            "cost": "costi",
+            "solar_cost": "costi dell'energia solare",
+            "cheap": "rete scontata",
+            "cheap_cost": "costi della rete scontata",
+            "expensive": "rete cara",
+            "expensive_cost": "costi della rete cara",
+            "grid_cost": "Costi della rete",
+            "grid_import_cost": "Costi del prelievo",
+            "grid_feed_in": "Compenso di immissione",
+            "grid_standing_charge": "Quota fissa",
+            "grid_cheap_saving": "Risparmio sulla tariffa",
+            "grid_hours": "Ore contate",
+            "grid_cheap_hours": "Ore economiche",
+            "grid_expensive_hours": "Ore care",
+            "heat": "calore",
+            "distance": "distanza",
+            "alternative_cost": "costi di confronto",
+            "solar_saving": "risparmio dal solare",
+            "reimbursement": "rimborso",
+            "battery_saving": "risparmio della batteria",
+            "bonus_saving": "bonus di autoconsumo",
+            "saving": "risparmio",
+        },
+        "pv": {
+            "description": "Contato dal {since}, quando iniziano i dati solari di Home Assistant. Produzione, immissione, batteria e prezzi dell'elettricità vengono dalla plancia energetica.",
+            "no_export": "**La plancia energetica non ha immissione.** Tutta l'energia solare conta allora come usata in casa.",
+        },
+        "heat_pump": "Confronta la pompa di calore con il riscaldamento precedente, se c'era.",
+        "wallbox": "Confronta l'auto elettrica con un'auto a combustione, se vuoi. Si misura quello che si carica alla wallbox.",
+        "values": {
+            "title": "Media dal {since}",
+            "gas": "Per il periodo dal {since} Home Assistant non conosce i tuoi prezzi del gas. Inserisci delle medie. Valgono anche da ora in poi, finché non le cambi.",
+            "oil": "Per il periodo dal {since} Home Assistant non conosce i tuoi prezzi del gasolio da riscaldamento. Inserisci delle medie. Valgono anche da ora in poi, finché non le cambi.",
+            "lpg": "Per il periodo dal {since} Home Assistant non conosce i tuoi prezzi del GPL. Inserisci delle medie. Valgono anche da ora in poi, finché non le cambi.",
+            "pellets": "Per il periodo dal {since} Home Assistant non conosce i tuoi prezzi del pellet. Inserisci delle medie. Valgono anche da ora in poi, finché non le cambi.",
+            "district_heating": "Per il periodo dal {since} Home Assistant non conosce i tuoi prezzi del teleriscaldamento. Inserisci delle medie. Valgono anche da ora in poi, finché non le cambi.",
+            "electric": "Per il periodo dal {since} Home Assistant non conosce i tuoi prezzi dell'elettricità per il riscaldamento. Inserisci delle medie. Valgono anche da ora in poi, finché non le cambi.",
+            "none": "Senza un riscaldamento precedente non c'è niente da confrontare, quindi nessun risparmio. Electricity Lens mostra calore, COP e prezzo del calore della pompa di calore. I valori valgono dal {since} e da ora in poi, finché non li cambi.",
+            "wallbox": "Per il periodo dal {since} Home Assistant non conosce né i prezzi del carburante né i consumi. Inserisci delle medie. Valgono anche da ora in poi, finché non le cambi.",
+            "wallbox_none": "Senza un confronto non c'è risparmio, a meno che il datore di lavoro non rimborsi la ricarica. Electricity Lens mostra i costi di ricarica, il loro mix e il prezzo medio. Una tariffa tua e un rimborso valgono dal {since} e da ora in poi, finché non li cambi.",
+        },
+        "now": {
+            "title": "Valori da ora in poi",
+            "description": "I nuovi valori valgono dalla prossima ora piena. Quello che è già calcolato resta.",
+        },
+        "before": {
+            "title": "Prima della configurazione",
+            "description": "Medie dal {since} al {until}. Se le cambi, questo periodo si ricalcola.",
+        },
+        "meters": {
+            "title": "Contatori e costo in più",
+            "description": "Altri contatori o un altro riscaldamento precedente ricalcolano tutto. Il costo in più vale subito.",
+        },
+        "investment": {"title": "Costo d'acquisto"},
+        "bonus": {
+            "title": "Bonus di autoconsumo",
+            "description": "Solo per impianti solari in Germania messi in funzione dal 2009 a marzo 2012 (EEG 2009). Salvarlo ricalcola tutto.",
+        },
+        "recompute": {
+            "title": "Ricalcola",
+            "pv": "Ricalcola il risparmio del solare con i dati attuali, per esempio dopo aver corretto una lettura sbagliata nelle statistiche. I tuoi valori restano come sono.",
+            "heat_pump": "Ricalcola la pompa di calore con i dati attuali, per esempio dopo aver corretto una lettura sbagliata nelle statistiche. I tuoi valori restano come sono.",
+            "wallbox": "Ricalcola l'auto elettrica con i dati attuali, per esempio dopo aver corretto una lettura sbagliata nelle statistiche. I tuoi valori restano come sono.",
+        },
+        "menu": {
+            "title": "Cosa vuoi cambiare?",
+            "now": "Valori da ora in poi",
+            "before": "Medie prima della configurazione",
+            "meters": "Contatori e costo in più",
+            "investment": "Costo d'acquisto",
+            "bonus": "Bonus di autoconsumo",
+            "recompute": "Ricalcola",
+        },
+        "fields": {
+            "investment": (
+                "Costo d'acquisto (facoltativo)",
+                "Per il rientro. Di tutti i pannelli solari nella plancia energetica, anche di un impianto da balcone",
+            ),
+            "battery_investment": (
+                "Costo d'acquisto della batteria (facoltativo)",
+                "Per il rientro della sola batteria. Quello del solare li conta entrambi, quindi lascia fuori la batteria qui sopra",
+            ),
+            "self_consumption_bonus": (
+                "Bonus di autoconsumo per kWh (facoltativo)",
+                "Solo per impianti tedeschi con EEG 2009: quanto paga il gestore di rete per ogni kWh usato in casa",
+            ),
+            "self_consumption_bonus_until": (
+                "Pagato fino al (facoltativo)",
+                "L'ultimo giorno, di solito il 31 dicembre del 20° anno dalla messa in funzione",
+            ),
+            "standing_charge": (
+                "Quota fissa al mese (facoltativo)",
+                "Come in bolletta; addebitata a giorni, come fanno i fornitori",
+            ),
+            "meters": (
+                "Consumo elettrico",
+                "Contatore totale, oppure riscaldamento e acqua calda separati",
+            ),
+            "heat_meters": (
+                "Calore prodotto (facoltativo)",
+                "Contatori di calore per le stesse parti del consumo elettrico",
+            ),
+            "heating": (
+                "Riscaldamento precedente",
+                "Nessuno, come in una casa nuova: nessun risparmio, ma calore, COP e prezzo del calore",
+            ),
+            "gas_price": ("Prezzo del gas", "Prezzo unitario nella bolletta del gas"),
+            "oil_price": ("Prezzo del gasolio", "Prezzo medio al litro"),
+            "lpg_price": ("Prezzo del GPL", "Prezzo medio al litro"),
+            "pellets_price": ("Prezzo del pellet", "Prezzo medio al chilogrammo"),
+            "district_heating_price": (
+                "Prezzo del teleriscaldamento",
+                "Prezzo unitario per kWh nella bolletta del riscaldamento",
+            ),
+            "electric_price": (
+                "Prezzo dell'elettricità per il riscaldamento",
+                "Prezzo unitario per kWh della tariffa del riscaldamento precedente",
+            ),
+            "fuel_price": ("Prezzo del carburante", None),
+            "scop": (
+                "COP",
+                "Stima il calore dal consumo elettrico",
+            ),
+            "tariff": (
+                "Tariffa elettrica propria (facoltativo)",
+                "Solo con una tariffa separata per la pompa di calore; altrimenti vale il prezzo della plancia energetica",
+            ),
+            "gas_price_entity": (
+                "Sensore del prezzo del gas (facoltativo)",
+                "Sostituisce la media da ora in poi",
+            ),
+            "oil_price_entity": (
+                "Sensore del prezzo del gasolio (facoltativo)",
+                "Sostituisce la media da ora in poi",
+            ),
+            "lpg_price_entity": (
+                "Sensore del prezzo del GPL (facoltativo)",
+                "Sostituisce la media da ora in poi",
+            ),
+            "pellets_price_entity": (
+                "Sensore del prezzo del pellet (facoltativo)",
+                "Sostituisce la media da ora in poi",
+            ),
+            "district_heating_price_entity": (
+                "Sensore del prezzo del teleriscaldamento (facoltativo)",
+                "Sostituisce la media da ora in poi",
+            ),
+            "electric_price_entity": (
+                "Sensore del prezzo dell'elettricità per il riscaldamento (facoltativo)",
+                "Sostituisce la media da ora in poi",
+            ),
+            "fuel_price_entity": (
+                "Sensore del prezzo del carburante (facoltativo)",
+                "Sostituisce la media da ora in poi",
+            ),
+            "ev_consumption": (
+                "Consumo dell'auto elettrica",
+                "Alla wallbox con le perdite di ricarica, di solito il 10–15 % in più di quanto mostra l'auto. Con più auto, la loro media.",
+            ),
+            "combustion_consumption": (
+                "Consumo dell'auto a combustione",
+                "Quanto avrebbe consumato un'auto a combustione paragonabile",
+            ),
+        },
+        "overrides": {
+            "heat_pump_investment": (
+                "Costo in più (facoltativo)",
+                "Costo d'acquisto in più rispetto al riscaldamento precedente. Per il rientro.",
+            ),
+            "wallbox_investment": (
+                "Costo in più (facoltativo)",
+                "Costo d'acquisto in più rispetto a un'auto a combustione. Per il rientro.",
+            ),
+            "wallbox_meters": ("Contatori di ricarica", "Wallbox o punti di ricarica"),
+            "comparison": (
+                "Confrontata con",
+                "Niente, come per una seconda auto: nessun risparmio, ma costi di ricarica e mix",
+            ),
+            "wallbox_tariff": (
+                "Tariffa elettrica propria (facoltativo)",
+                "Solo con una tariffa separata per l'auto; altrimenti vale il prezzo della plancia energetica",
+            ),
+            "reimbursement": (
+                "Rimborso per kWh (facoltativo)",
+                "Per un'auto aziendale: quanto paga il datore di lavoro per ogni kWh caricato a casa",
+            ),
+            "scop_until": (
+                "COP",
+                "Stima il calore fino al {heat_until}; prima non ci sono letture",
+            ),
+            "scop_before": (
+                "COP",
+                "Stima il calore dove non è stato misurato",
+            ),
+            "now_gas_price_entity": (
+                "Sensore del prezzo del gas (facoltativo)",
+                "Sostituisce il prezzo del gas",
+            ),
+            "now_oil_price_entity": (
+                "Sensore del prezzo del gasolio (facoltativo)",
+                "Sostituisce il prezzo del gasolio",
+            ),
+            "now_lpg_price_entity": (
+                "Sensore del prezzo del GPL (facoltativo)",
+                "Sostituisce il prezzo del GPL",
+            ),
+            "now_pellets_price_entity": (
+                "Sensore del prezzo del pellet (facoltativo)",
+                "Sostituisce il prezzo del pellet",
+            ),
+            "now_district_heating_price_entity": (
+                "Sensore del prezzo del teleriscaldamento (facoltativo)",
+                "Sostituisce il prezzo del teleriscaldamento",
+            ),
+            "now_electric_price_entity": (
+                "Sensore del prezzo dell'elettricità per il riscaldamento (facoltativo)",
+                "Sostituisce il prezzo dell'elettricità per il riscaldamento",
+            ),
+            "now_fuel_price_entity": (
+                "Sensore del prezzo del carburante (facoltativo)",
+                "Sostituisce il prezzo del carburante",
+            ),
+        },
+        "heating": {
+            "gas": "Gas",
+            "oil": "Gasolio",
+            "lpg": "GPL",
+            "pellets": "Pellet",
+            "district_heating": "Teleriscaldamento",
+            "electric": "Riscaldamento elettrico",
+            "none": "Nessuno (casa nuova)",
+        },
+        "comparison": {"combustion": "Auto a combustione", "none": "Niente"},
+        "errors": {
+            "meters_required": "Scegli almeno un contatore.",
+            "heating_required": "Scegli il riscaldamento precedente.",
+            "value_required": "Inserisci un valore maggiore di 0.",
+            "scop_range": "Inserisci un COP fra 1 e 10.",
+            "investment_without_comparison": "Senza un confronto non c'è un risparmio che ripaghi un costo in più. Lascia il campo vuoto.",
+        },
+        "aborts": {
+            "no_energy_dashboard": "Prima configura il prelievo dalla rete con un prezzo dell'elettricità nella [plancia energetica](/config/energy). Poi puoi aggiungere Electricity Lens.",
+            "energy_interface": "Non si riesce a leggere la plancia energetica. Questa versione di Home Assistant non è ancora supportata; cerca un aggiornamento di Electricity Lens.",
+            "single_instance_allowed": "Electricity Lens è già configurata. Aggiungi il resto dalla sua pagina dell'integrazione.",
+            "already_configured": "È già configurato. Puoi cambiarlo con Riconfigura.",
+            "not_available": "La plancia energetica non fornisce i dati per questo. Il solare richiede la produzione solare, pompa di calore e auto elettrica richiedono singoli dispositivi.",
+            "values_from": "I nuovi valori valgono dalle {time}.",
+            "recomputing": "Il ricalcolo è in corso. Di solito richiede meno di un minuto.",
+            "investment_saved": "Salvato. Il costo d'acquisto vale subito.",
+            "household_saved": "Salvato. La quota fissa vale dalle {time}.",
+            "recomputing_all": "Si ricalcola tutto. Con diversi anni di dati può richiedere qualche minuto.",
+        },
+        "create_entry": 'Ora si calcola il passato; con diversi anni di dati può richiedere qualche minuto. Aggiungi la plancia "Electricity Lens" da [Impostazioni › Plance](/config/lovelace/dashboards) › "Aggiungi plancia". Le sue schede sono anche in "Aggiungi scheda".',
+        "devices": {"total": "Electricity Lens"},
+        "entities": {
+            "saving": "Risparmio",
+            "payback": "Rientrato",
+            "saving_per_year": "Risparmio annuo",
+            "annual_return": "Rendimento annuo",
+            "balance": "Saldo",
+            "forecast_rest_today": "Solare rimanente oggi",
+            "forecast_tomorrow": "Solare domani",
+        },
+        "attributes": {
+            "category": "Area",
+            "calculating": "In calcolo",
+            "counting_since": "Contato dal",
+            "investment": "Investimento",
+            "balance": "Saldo",
+            "yearly_from": "Cifre annue dal",
+            "price": "Prezzo",
+            "heating": "Riscaldamento precedente",
+            "heat_estimated": "Calore in parte stimato",
+        },
+        "figure_attributes": {
+            "payback": {"investment": "Investimento", "years_left": "Anni rimanenti"},
+            "annual_return": {
+                "surplus": "Oltre l'investimento",
+                "surplus_percent": "Oltre l'investimento (percentuale)",
+            },
+            "balance": {
+                "saved": "Risparmiato",
+                "invested": "Investito",
+                "per_year": "Risparmio annuo",
+            },
+        },
+        "exceptions": {
+            "energy_interface": "Impossibile leggere la plancia energetica: {error}",
+        },
+        "issues": {
+            "energy_interface": (
+                "Electricity Lens non riesce a leggere la plancia energetica",
+                "Questa versione di Home Assistant salva la plancia energetica o le sue statistiche in un modo che Electricity Lens non capisce. I risparmi non sono disponibili finché Electricity Lens non viene aggiornata.",
+            ),
+            "no_grid_price": (
+                "A Electricity Lens manca il prezzo dell'elettricità",
+                "La plancia energetica non ha più un prelievo dalla rete con prezzo dell'elettricità. I risparmi tengono gli ultimi valori finché non lo configuri di nuovo nella [plancia energetica](/config/energy).",
+            ),
+            "missing_meter": (
+                "{category}: contatore mancante nella plancia energetica",
+                "Nella plancia energetica non c'è più: {meters}. {category} tiene le ultime cifre finché non si risolve. Aggiungi di nuovo il contatore nella [plancia energetica](/config/energy), oppure scegli altri contatori con Riconfigura nella pagina dell'integrazione di Electricity Lens.",
+            ),
+            "missing_price_entity": (
+                "{category}: sensore del prezzo mancante",
+                "Il sensore del prezzo {entity} non esiste più. Finché non lo sostituisci, vale il suo ultimo valore. Scegline un altro, o nessuno, da Riconfigura › Valori da ora in poi nella pagina dell'integrazione di Electricity Lens.",
+            ),
+        },
+    },
 }
 
 

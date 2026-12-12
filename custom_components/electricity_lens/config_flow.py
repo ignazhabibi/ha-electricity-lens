@@ -95,7 +95,7 @@ PRICE_FIELDS: dict[str, dict[str, tuple[str, str]]] = {
 }
 # Without a format of its own, a language gets the date no one can misread.
 DEFAULT_DATE_FORMAT = "%Y-%m-%d"
-DATE_FORMATS = {"de": "%d.%m.%Y"}
+DATE_FORMATS = {"de": "%d.%m.%Y", "it": "%d/%m/%Y"}
 PRICE_ENTITY_SELECTOR = EntitySelector(  # pyright: ignore[reportUnknownVariableType]
     EntitySelectorConfig(domain=["sensor", "input_number", "number"])
 )

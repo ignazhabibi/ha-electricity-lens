@@ -919,7 +919,12 @@ async def test_add_pv_without_feed_in(hass: HomeAssistant) -> None:
 
 @pytest.mark.parametrize(
     ("language", "expected"),
-    [("de", "05.03.2026"), ("de-CH", "05.03.2026"), ("en", "2026-03-05")],
+    [
+        ("de", "05.03.2026"),
+        ("de-CH", "05.03.2026"),
+        ("en", "2026-03-05"),
+        ("it", "05/03/2026"),
+    ],
 )
 async def test_dates_follow_the_system_language(
     hass: HomeAssistant, language: str, expected: str
