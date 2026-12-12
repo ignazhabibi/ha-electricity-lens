@@ -9,52 +9,52 @@ from their bills and devices.
 
 ## Terms
 
-| German | English | Means | Never for |
-|---|---|---|---|
-| Energie | Energy | An amount in kWh, where no more specific word fits, such as a column of mixed amounts | Power in kW |
-| Verbrauch | Consumption | The kWh the household, Other, or a device draws | kW; the electric car's kWh (see below) |
-| Erzeugung | Production | The kWh the PV plant / solar produces | |
-| Eigenverbrauch | Self-consumption | PV / solar power used in the house | |
-| Einspeisung | Feed-in | PV / solar power sent to the grid, and its compensation | |
-| Eigenverbrauchsvergütung, kurz Vergütung neben „davon“ | Self-consumption bonus, short bonus | What the grid operator pays per kWh of PV / solar power used on site, for plants under EEG 2009 | The feed-in compensation |
-| Netzbezug | Grid import | The kWh drawn from the grid | |
-| Leistung | Power | What flows right now, in W or kW | Amounts |
-| Strom | Electricity | The medium, in compounds: Netzstrom, PV-Strom, Strompreis, Stromkosten, Stromrechnung, Strommix | The name of an amount, except next to Wärme (see below) |
-| PV | Solar | The plant and its power. German: PV-Anlage, PV-Strom, PV-Erzeugung, PV-Anteil; "Solar" also means solar thermal there. English: Solar, solar power, solar production, solar share, as Home Assistant says; "PV" is a word for experts there | German "Solar"; English "PV" |
-| Kosten | Costs | Grid power at its price plus PV / solar power at the lost feed-in compensation, less a self-consumption bonus | What the supplier bills |
-| Stromrechnung | Electricity bill | What the supplier bills: grid power, standing charge; the feed-in compensation is apart | |
-| Ø Netzpreis | Avg. grid price | Grid costs per kWh of grid import | |
-| Ø Strompreis | Avg. price | Costs per kWh of consumption: grid and PV / solar power together; "inkl. PV" / "incl. solar" where there is a PV plant | |
-| Normalpreis | Normal price | The price of most hours of the last 7 days, their median | An average |
-| Netz günstig / normal / teuer | Grid cheap / normal / expensive | Grid power at least 10 % below the normal price, within 10 % of it, at least 10 % above | Fixed price limits |
-| Tarifersparnis | Tariff saving | What cheap grid power cost less and expensive grid power more than at the normal price | A saving of an area; it is not in the balance |
-| Strommix | Electricity mix | The shares of PV / solar power and grid power in a consumption | |
-| Ersparnis | Saving | What an area saves against its comparison, in money | Energy |
-| Erstattung | Reimbursement | What an employer pays per kWh charged at home, as for a company car; income of the car | The feed-in compensation, a saving of its own |
-| Vergleich | Comparison | What a heat pump or car is compared with: the former heating, a combustion car | |
-| Investition | Investment | Purchase cost or extra cost of an area | |
-| Bilanz | Balance | Savings minus investments, the column of the economics card and its sensor | A share of a saving: name the area that counts it, such as "davon PV-Anlage" |
-| Amortisation, amortisiert | Payback, paid back | The share of the investment the savings have covered | |
-| Rendite | Return | What the savings earn a year beyond the investment | |
-| Gerät | Device | An individual device of the energy dashboard | "Verbraucher", "consumer" |
-| Sonstiges | Other | Consumption without a device of its own | |
-| Bereich | Area | What a figure belongs to: household, grid, PV / solar, heat pump, car, a device | "Kategorie" on cards, in editors, setup, and entities |
-| Gesamt | Total | The row of sums under a table, and the total of a chart | "Summe" |
-| Verlauf | – | Figures over time, as bars per hour, day, month, or year | |
-| Verteilung | – | The shares of a whole in one period, as a ring or bars | |
-| Fluss | Flow | From where to where: power right now, energy in a period | |
+| German | English | Italian | Means | Never for |
+|---|---|---|---|---|
+| Energie | Energy | Energia | An amount in kWh, where no more specific word fits, such as a column of mixed amounts | Power in kW |
+| Verbrauch | Consumption | Consumo | The kWh the household, Other, or a device draws | kW; the electric car's kWh (see below) |
+| Erzeugung | Production | Produzione | The kWh the PV plant / solar produces | |
+| Eigenverbrauch | Self-consumption | Autoconsumo | PV / solar power used in the house | |
+| Einspeisung | Feed-in | Immissione | PV / solar power sent to the grid, and its compensation | |
+| Eigenverbrauchsvergütung, kurz Vergütung neben „davon“ | Self-consumption bonus, short bonus | Bonus di autoconsumo, short bonus next to «di cui» | What the grid operator pays per kWh of PV / solar power used on site, for plants under EEG 2009 | The feed-in compensation |
+| Netzbezug | Grid import | Prelievo dalla rete | The kWh drawn from the grid | |
+| Leistung | Power | Potenza | What flows right now, in W or kW | Amounts |
+| Strom | Electricity | Elettricità; in phrases: energia dalla rete, energia solare, mix elettrico, bolletta | The medium, in compounds: Netzstrom, PV-Strom, Strompreis, Stromkosten, Stromrechnung, Strommix | The name of an amount, except next to Wärme (see below) |
+| PV | Solar | Solare | The plant and its power. German: PV-Anlage, PV-Strom, PV-Erzeugung, PV-Anteil; "Solar" also means solar thermal there. English: Solar, solar power, solar production, solar share, as Home Assistant says; "PV" is a word for experts there. Italian: Solare, energia solare, produzione solare, quota solare, as Home Assistant says; "FV" is a word for experts there | German "Solar"; English "PV"; Italian "FV" |
+| Kosten | Costs | Costi | Grid power at its price plus PV / solar power at the lost feed-in compensation, less a self-consumption bonus | What the supplier bills |
+| Stromrechnung | Electricity bill | Bolletta | What the supplier bills: grid power, standing charge; the feed-in compensation is apart | |
+| Ø Netzpreis | Avg. grid price | Prezzo medio rete | Grid costs per kWh of grid import | |
+| Ø Strompreis | Avg. price | Prezzo medio; "Prezzo + solare" where there is a solar plant | Costs per kWh of consumption: grid and PV / solar power together; "inkl. PV" / "incl. solar" where there is a PV plant | |
+| Normalpreis | Normal price | Prezzo normale | The price of most hours of the last 7 days, their median | An average |
+| Netz günstig / normal / teuer | Grid cheap / normal / expensive | Rete scontata / normale / cara | Grid power at least 10 % below the normal price, within 10 % of it, at least 10 % above | Fixed price limits |
+| Tarifersparnis | Tariff saving | Risparmio sulla tariffa, short Risp. tariffa | What cheap grid power cost less and expensive grid power more than at the normal price | A saving of an area; it is not in the balance |
+| Strommix | Electricity mix | Mix elettrico | The shares of PV / solar power and grid power in a consumption | |
+| Ersparnis | Saving | Risparmio | What an area saves against its comparison, in money | Energy |
+| Erstattung | Reimbursement | Rimborso | What an employer pays per kWh charged at home, as for a company car; income of the car | The feed-in compensation, a saving of its own |
+| Vergleich | Comparison | Confronto | What a heat pump or car is compared with: the former heating, a combustion car | |
+| Investition | Investment | Investimento | Purchase cost or extra cost of an area | |
+| Bilanz | Balance | Saldo | Savings minus investments, the column of the economics card and its sensor | A share of a saving: name the area that counts it, such as "davon PV-Anlage" |
+| Amortisation, amortisiert | Payback, paid back | Rientro, rientrato | The share of the investment the savings have covered | |
+| Rendite | Return | Rendimento | What the savings earn a year beyond the investment | |
+| Gerät | Device | Dispositivo | An individual device of the energy dashboard | "Verbraucher", "consumer" |
+| Sonstiges | Other | Altro | Consumption without a device of its own | |
+| Bereich | Area | Area | What a figure belongs to: household, grid, PV / solar, heat pump, car, a device | "Kategorie" on cards, in editors, setup, and entities |
+| Gesamt | Total | Totale | The row of sums under a table, and the total of a chart | "Summe" |
+| Verlauf | – | – | Figures over time, as bars per hour, day, month, or year | |
+| Verteilung | – | Ripartizione | The shares of a whole in one period, as a ring or bars | |
+| Fluss | Flow | Flusso | From where to where: power right now, energy in a period | |
 
 ## Terms by area
 
 Amounts are named as people know them from their device.
 
-| Area | Its kWh | Its costs | Careful |
-|---|---|---|---|
-| Household, Other, devices | Verbrauch / Consumption | Kosten / Costs | |
-| PV-Anlage / Solar | Erzeugung / Production, Eigenverbrauch / Self-consumption, Einspeisung / Feed-in | – | |
-| Heat pump | Stromverbrauch / Electricity; next to Wärme / Heat just Strom / Electricity, since COP = Wärme ÷ Strom | Stromkosten / Electricity costs | "Verbrauch" alone means gas or oil for a heating |
-| Electric car | Geladene Energie / Charged energy | Ladekosten / Charging costs | "Verbrauch" means kWh per 100 km, as the setup asks for it |
-| Former heating, combustion car | – | Kosten Gasheizung … / Gas heating costs …, Kosten Verbrenner / Combustion car costs | |
+| Area | Its kWh | Its costs | Italian | Careful |
+|---|---|---|---|---|
+| Household, Other, devices | Verbrauch / Consumption | Kosten / Costs | Consumo / Costi | |
+| PV-Anlage / Solar | Erzeugung / Production, Eigenverbrauch / Self-consumption, Einspeisung / Feed-in | – | Produzione, Autoconsumo, Immissione / – | |
+| Heat pump | Stromverbrauch / Electricity; next to Wärme / Heat just Strom / Electricity, since COP = Wärme ÷ Strom | Stromkosten / Electricity costs | Elettricità / Costi elettrici | "Verbrauch" alone means gas or oil for a heating |
+| Electric car | Geladene Energie / Charged energy | Ladekosten / Charging costs | Energia caricata / Costi di ricarica | "Verbrauch" means kWh per 100 km, as the setup asks for it |
+| Former heating, combustion car | – | Kosten Gasheizung … / Gas heating costs …, Kosten Verbrenner / Combustion car costs | – / Costo del riscaldamento a gas …, Costo dell'auto a combustione | |
 
 The heat pump's efficiency is **COP** in every language and for every period:
 heat divided by electricity. Its info says that over a whole year it is the

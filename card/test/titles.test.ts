@@ -139,7 +139,7 @@ function titleOf(t: Localize, card: Card, info: FiguresInfo): string {
 
 function titles(): string {
   const lines = ["# Titles", "", "Written by card/test/titles.test.ts. Main column ‖ sidebar."];
-  for (const language of ["en", "de"]) {
+  for (const language of ["en", "de", "it"]) {
     const t = localizer(language);
     for (const household of HOUSEHOLDS) {
       const info: FiguresInfo = {
