@@ -2,8 +2,10 @@
 
 # Electricity Lens
 
+<!-- ha-marketplace:exclude-start -->
 [![Release](https://img.shields.io/github/v/release/ignazhabibi/ha-electricity-lens)](https://github.com/ignazhabibi/ha-electricity-lens/releases)
 [![Marketplace](https://img.shields.io/badge/Marketplace-available-41BDF5.svg)](https://www.home-assistant.io/integrations/marketplace)
+<!-- ha-marketplace:exclude-end -->
 
 **What your electricity really costs, where it comes from, and whether your
 solar panels, heat pump, and electric car pay off.**
@@ -16,322 +18,162 @@ Electricity Lens answers the questions that come next:
 - What has each investment saved so far, and has it paid for itself yet?
 - Is the whole electrification in the plus already?
 
-It takes everything it can from the energy dashboard and computes your whole
-history, hour by hour, right after setup. There is no YAML, no helper, and no
-template sensor to write.
-
-> [!IMPORTANT]
-> Electricity Lens is carefully reviewed and tested, but you use it at your own
-> risk. It is provided as is, without warranty (see the [license](LICENSE)).
-> Its figures are computed from the data in your Home Assistant and can only be
-> as right as that data. They are not financial, tax, or investment advice:
-> check decisions that matter against your bills.
-
-> [!NOTE]
-> Right after setup, Electricity Lens computes your whole history, hour by
-> hour. Depending on how many years of data Home Assistant has, this takes a
-> few minutes, and on weaker hardware such as a Raspberry Pi considerably
-> longer. Until then the cards say how far it is, and a restart in between
-> continues where it stopped.
-
-![The Costs view of the Electricity Lens dashboard: the electricity bill and the costs by source per month, key figures, the cost distribution by device, and the savings of the year](https://raw.githubusercontent.com/ignazhabibi/ha-electricity-lens/main/images/costs.png)
-
-## Contents
-
-- [What you get](#what-you-get)
-- [Requirements](#requirements)
-- [Installation](#installation)
-- [Setup](#setup)
-- [The dashboard](#the-dashboard)
-- [The cards](#the-cards)
-- [How it calculates](#how-it-calculates)
-- [Sensors and statistics](#sensors-and-statistics)
-- [Changing things later](#changing-things-later)
-- [FAQ](#faq)
-- [Troubleshooting](#troubleshooting)
-- [Known limitations](#known-limitations)
-- [Testing a pre-release](#testing-a-pre-release)
-- [Removal](#removal)
-
-## What you get
-
-Electricity Lens is one package with three parts. The Marketplace installs
-and updates them together.
-
-| Part | What it does |
-|---|---|
-| **The integration** | Values every hour of your energy data: consumption, solar power, and costs of the household, of each device, and of "Other"; the savings of solar, heat pump, and electric car against what they replaced. It keeps the results as long-term statistics, from your first data on. |
-| **A dashboard** | A finished electricity dashboard with the views Now, Consumption, Costs, Heating, and Charging. It shows only what your household has, with no settings. |
-| **Seven cards** | Power flow, economics, savings, heat meters, history, key figures, and breakdown, for your own dashboards, set up in the card editor. |
-
-Besides, each saving is a sensor you can use in automations, for example to
-get a notification when the heat pump has paid for itself.
-
-What it covers:
-
-| Area | Always or optional | What you see |
-|---|---|---|
-| Household | Always | Consumption, costs, and electricity mix of the household, each device, and Other; the electricity bill; price levels and the tariff saving |
-| Solar | With solar production in the energy dashboard | Production, self-consumption, saving, payback, a home battery's part, the solar forecast |
-| Heat pump | With its meters under *Individual devices* | Electricity and its costs, heat, COP, heat price, saving against the former heating, payback |
-| Electric car | With the wallbox meters under *Individual devices* | Charged energy and its costs, costs per 100 km, saving against a combustion car, payback |
-
-Everything runs locally in Home Assistant. Electricity Lens calls no online
-service and sends no data anywhere.
-
-## Requirements
-
-- Home Assistant 2026.10 or newer.
-- An [energy dashboard](https://my.home-assistant.io/redirect/config_energy/)
-  with a grid import and an electricity price: a fixed price, a price entity,
-  or a cost statistic. Dynamic tariffs such as Tibber, Octopus, or Nord Pool
-  prices work through their price entity.
-- For **solar**: at least one solar production source. Several sources and
-  home batteries count as one solar system. A feed-in meter is recommended;
-  without one all solar power counts as used in the house, and the setup warns
-  about it.
-- For the **heat pump** and the **electric car**: their electricity meters
-  under *Individual devices* in the energy dashboard. A total meter, or the
-  parts that add up to it, such as heating and hot water, or two charging
-  points. Heat meters are optional.
-
-## Installation
-
-[![Open your Home Assistant instance and open Electricity Lens in the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=ignazhabibi&repository=ha-electricity-lens&category=integration)
-
-1. Set up the energy dashboard with grid import and electricity price, your
-   solar production, and the meters of heat pump and wallbox under
-   *Individual devices*.
-2. Install Electricity Lens from the Marketplace: **Settings › Marketplace**,
-   search for *Electricity Lens*, and choose **Install**.
-3. Restart Home Assistant.
-4. Add the integration:
-   [![Open your Home Assistant instance and start setting up Electricity Lens.](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=electricity_lens)
-   or **Settings › Devices & services › Add integration › Electricity Lens**.
-5. Follow the [setup](#setup).
-6. Add the dashboard: **Settings › Dashboards › Add dashboard**, under
-   *Community dashboards*: **Electricity Lens**. The cards are in the card
-   picker as well. There is no dashboard resource to add: the integration
-   serves the cards itself and updates them with the integration.
-
-The past is computed in the background right after setup; on weaker hardware
-this can take a while (see the note at the top).
-
-## Setup
-
-The setup asks only for what Home Assistant cannot know, such as what the heat
-pump cost extra or what gas cost on average. A step appears only when your
-household needs it.
-
-1. **Overview**: what the energy dashboard provides, and which savings to
-   evaluate. The household is always computed; solar, heat pump, and electric
-   car are optional. Nothing is preselected, and only possible categories are
-   offered.
-2. **Household**, optional: the **standing charge per month**, as on the
-   electricity bill. It is billed by the day, as suppliers do: twelve months
-   over 365 days, whatever the month, so a bill from the 12th to the 11th
-   matches. It is added to the grid costs. The first value applies from the beginning.
-3. **Solar**: since when it counts, and the purchase cost (optional) of all
-   solar panels in the energy dashboard, a balcony plant too: the solar area
-   counts them all. With a
-   battery in the energy dashboard, its purchase cost too (optional), for its
-   own payback; the solar payback counts both, so enter the plant's cost
-   without the battery. With Germany as the country in Home Assistant, also
-   the **self-consumption bonus per kWh** (optional, *Eigenverbrauchsvergütung*)
-   that plants commissioned from 2009 to March 2012 earn under EEG 2009, and
-   its last day (optional). It applies to the whole history up to that day.
-4. **Heat pump**:
-   | Field | Description |
-   |---|---|
-   | Electricity consumption | The heat pump's meters from the energy dashboard's individual devices. |
-   | Produced heat (optional) | Heat meters for the same parts as the electricity meters. An hour counts as measured when every heat meter has data for it. |
-   | Former heating | Gas, heating oil, LPG, pellets, district heating, or an electric heating such as storage heaters; or none, as in a new build. Without one there is nothing to compare with: the heat pump has no saving, no saving sensors, and no place in the economics, but its heat, COP, heat price, and the Heating view. |
-   | Extra cost (optional) | Extra purchase cost over the former heating, for the payback. Not with no former heating. |
-5. **Heat pump, average since the first data**:
-   | Field | Description |
-   |---|---|
-   | Price of the former heating | Average per kWh (gas, district heating, heating electricity), per litre (heating oil, LPG), or per kilogram (pellets). Also the current value from now on. Not with no former heating. |
-   | COP | Only asked without heat meters, or when the heat data begins later than the electricity data; the step names until when it estimates. Later gaps use the COP measured until then. |
-   | Own electricity tariff (optional) | Only with a separate heat pump tariff. |
-   | Price sensor (optional) | Replaces the average from the setup on. While it has no value, its last value counts. Not with no former heating. |
-6. **Electric car**: charging meters, what it is compared with (a combustion
-   car or nothing), and the extra purchase cost over a combustion car
-   (optional). Compared with nothing, as for a second car, the car has no
-   saving, no saving sensors, and no place in the economics, but its charging
-   costs, mix, and the Charging view; unless its charging is reimbursed.
-7. **Electric car, average since the first data**: consumption of the electric
-   car (measured at the wallbox, with charging losses; with several cars,
-   their average), consumption of a comparable combustion car, fuel price, an
-   own tariff (optional), a **reimbursement per kWh** (optional), and a fuel
-   price sensor (optional). Compared with nothing, only the own tariff and the
-   reimbursement (both optional). The reimbursement is for a company car whose
-   charging at home the employer pays per kWh; it is income of the car, and
-   also counts under *Values from now on*.
-
-Then assign areas to the new devices if you like.
-
-## The dashboard
-
-Electricity Lens brings a finished electricity dashboard. Add it under
-**Settings › Dashboards › Add dashboard**, under *Community dashboards*:
-**Electricity Lens**. Or in YAML:
-
-```yaml
-strategy:
-  type: custom:electricity-lens
-```
-
-It has no settings. It asks the integration what the household has and shows
-only the views and cards that fit: costs by device need individual devices in
-the energy dashboard, and shares by source need solar power or a grid price
-with levels in the last 30 days. Each view answers one question, and each card
-has one home; only the first view repeats headline figures, always for today.
-The other views follow the energy date selection.
-
-| View | Question | Shows |
-|---|---|---|
-| Now | How is today going? | Where the power comes from and where it goes right now, with a power sensor for the grid in the energy dashboard; the economics card, which always shows the current state; the solar forecast for the rest of today and for tomorrow as gauges up to the best solar day of the last twelve months, red below about a third of it and green from about two thirds once the data covers a year; costs and consumption today; each investment's payback, and once paid back its return |
-| Consumption | Where does my electricity come from, and where does it go? | Consumption by source; solar production and forecast; consumption over time by device; power flow, electricity mix, self-sufficiency, and self-consumption |
-| Costs | What does my electricity cost, and what did I save? | The electricity bill with the grid price, and below it its lines as on the supplier's bill: grid import in kWh, its average price, and its costs, by price level, the standing charge, and the total; the costs of all consumption by source, solar power included, with the average price; the same costs by device; average grid price and average price; where the grid price had levels in the last 30 days, the share of grid power from cheap hours and the tariff saving, and the share from expensive hours where there were some; devices ranked and split by source; the savings of the period as a table |
-| Heating | How efficiently does the heat pump heat, and what does it save? | Heat with the COP; its electricity by source; its costs by source with the average price; COP, heat price, its electricity mix, heat, electricity, and COP per meter, and, with a former heating, its saving reckoned up |
-| Charging | What does charging cost, and where does the power come from? | Charged energy by source; charging costs by source with the average price; average grid price and average price, the charging mix, and, compared with a combustion car, the saving reckoned up |
-
-**Now**: the power right now, the economics, the solar forecast, and today's
-figures.
+It works for **any household** — even without solar panels, a heat pump, or an
+electric car, you get device costs, price levels, and a line-by-line bill
+breakdown. It takes everything it can from your energy dashboard and computes
+your entire history, hour by hour, right after setup. **No YAML, no helpers, no
+template sensors — and 100 % local.**
 
 ![The Now view: power flow, economics table, solar forecast gauges, costs and consumption today, and the payback of solar and heat pump](https://raw.githubusercontent.com/ignazhabibi/ha-electricity-lens/main/images/now.png)
 
-**Heating**: heat and COP, the heat pump's electricity by source, its mix, the
-COP per meter, and its saving against the former heating.
+## What you get
+
+One package installed and updated together:
+
+- **The integration:** values every hour of your energy history and keeps the
+  results as long-term statistics, plus saving and payback sensors for
+  automations.
+- **A ready-made dashboard:** adapts automatically to what your household has,
+  with no configuration.
+- **Seven cards:** power flow, economics, savings, heat meters, history, key
+  figures, and breakdown, for your own dashboards via the visual card editor.
+
+| Area | Included | What you see |
+|---|---|---|
+| Household | Always | Consumption, costs, and electricity mix of the household, each device, and "Other"; electricity bill; price levels and tariff saving |
+| Solar | With solar production | Production, self-consumption, saving, payback, a home battery's part, solar forecast |
+| Heat pump | With meters under *Individual devices* | Electricity and costs, heat, COP, heat price, saving against the former heating, payback |
+| Electric car | With wallbox meters under *Individual devices* | Charged energy and costs, costs per 100 km, saving against a combustion car, payback |
+
+## The dashboard
+
+The built-in dashboard asks the integration what your household has and shows
+only the views and cards that fit. *Now* always shows today and the current
+economics; the other views follow Home Assistant's energy date selection.
+
+| View | Question | Highlights |
+|---|---|---|
+| **Now** | How is today going? | Live power flow, economics table, solar forecast gauges, today's costs and consumption, payback / return |
+| **Consumption** | Where does power come from and go? | Consumption by source and by device, solar production and forecast, self-sufficiency, self-consumption |
+| **Costs** | What does electricity cost, and what did I save? | Electricity bill with supplier-style line items, costs by source and device, cheap/expensive hours and tariff saving, period savings |
+| **Heating** | How efficiently does the heat pump heat? | Heat and COP, electricity and costs by source, COP per meter, saving against the former heating |
+| **Charging** | What does charging cost? | Charged energy and costs by source, average prices, charging mix, saving against a combustion car |
+
+**Costs:** electricity bill, costs by source and device, key figures, and savings.
+
+![The Costs view of the Electricity Lens dashboard: the electricity bill and the costs by source per month, key figures, the cost distribution by device, and the savings of the year](https://raw.githubusercontent.com/ignazhabibi/ha-electricity-lens/main/images/costs.png)
+
+**Heating:** heat and COP, electricity by source, COP per meter, and saving against the former heating.
 
 ![The Heating view: heat per month with the COP, electricity by source, COP and heat price, electricity mix, COP by device, and the saving against gas heating](https://raw.githubusercontent.com/ignazhabibi/ha-electricity-lens/main/images/heating.png)
 
-**Charging**: charged energy and charging costs by source, the charging mix,
-and the saving against a combustion car.
+**Charging:** charged energy and costs by source, charging mix, and saving against a combustion car.
 
 ![The Charging view: charged energy and charging costs per month by source, average prices, electricity mix, and the saving against a combustion car](https://raw.githubusercontent.com/ignazhabibi/ha-electricity-lens/main/images/charging.png)
 
-Whoever wants more takes control of the dashboard (⋮ › *Take control*) and
-builds on with the same cards. A dashboard taken over keeps its views, so later
-releases no longer change its layout.
+All cards share Home Assistant's energy and graph colors in light and dark
+themes on phones and desktops. Use **⋮ › Take control** to customize the
+dashboard (taken-over dashboards keep their layout and do not receive automatic
+view updates).
 
-### Colors
+## Requirements
 
-All cards share one color system built on Home Assistant's energy and graph
-colors, so themes that change those change the cards too:
+- Home Assistant **2026.10 or newer**.
+- An [energy dashboard](https://my.home-assistant.io/redirect/config_energy/)
+  with a grid import and an electricity price (fixed price, price entity such as
+  Tibber, Octopus, or Nord Pool, or a cost statistic).
+- **Optional — Solar:** at least one solar production source (multiple arrays,
+  balcony plants, and home batteries count as one system; a feed-in meter is
+  recommended).
+- **Optional — Heat pump / Electric car:** their electricity meters under
+  *Individual devices* in the energy dashboard (total meter or sub-meters; heat
+  meters are optional).
 
-- Solar power is the solar color. Grid power is one family: cheap is light,
-  normal is the grid color, expensive is dark. The feed-in is the return color
-  and shows below the line.
-- Devices take Home Assistant's graph colors in the order of the energy
-  dashboard, as in its own graph of individual devices. The heat pump has one
-  fixed red of its own, never the gas color; the car has the color of its
-  device. "Other" is grey.
-- A battery has the energy dashboard's battery colors: one while it gives
-  power, one while it takes it.
-- Bars are amounts. Prices and ratios are thin dashed grey lines on the right
-  axis; prices step, because an hour's price holds for the whole hour. Lines
-  of other statistics are dotted.
+<!-- ha-marketplace:exclude-start -->
+## Installation
+
+### Marketplace (recommended)
+
+[![Open your Home Assistant instance and open Electricity Lens in the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=ignazhabibi&repository=ha-electricity-lens&category=integration)
+
+1. Select the button above, or go to **Settings › Marketplace**, search for
+   **Electricity Lens**, and choose **Install**.
+2. Restart Home Assistant when prompted.
+
+The Marketplace is built into Home Assistant 2026.11 and newer (available to
+administrators, no GitHub account required; on 2026.10, use HACS).
+
+### Manual installation
+
+1. Download `electricity_lens.zip` from the
+   [latest release](https://github.com/ignazhabibi/ha-electricity-lens/releases).
+2. Extract its contents into `custom_components/electricity_lens/` in your Home
+   Assistant configuration directory.
+3. Restart Home Assistant.
+<!-- ha-marketplace:exclude-end -->
+
+## Setup
+
+[![Open your Home Assistant instance and start setting up Electricity Lens.](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=electricity_lens)
+
+1. Select the button above, or go to **Settings › Devices & services › Add
+   integration › Electricity Lens**.
+2. Follow the guided setup. It asks only for what Home Assistant cannot know
+   and shows only the steps your household needs (optional standing charge,
+   solar/battery purchase cost, heat pump former heating & prices, electric car
+   consumption & fuel price).
+3. Add the dashboard under **Settings › Dashboards › Add dashboard**, under
+   *Community dashboards*: **Electricity Lens**. The cards are in the card
+   picker as well — there is no dashboard resource to add.
+
+> [!NOTE]
+> Right after setup, Electricity Lens computes your whole history hour by hour.
+> Depending on how many years of data Home Assistant has, this takes a few
+> minutes (longer on weaker hardware such as a Raspberry Pi). The cards show
+> progress, and a restart resumes where it stopped.
+
+<details>
+<summary>What each setup step asks for</summary>
+
+1. **Overview:** shows what the energy dashboard provides and lets you enable
+   optional savings categories (Solar, Heat pump, Electric car).
+2. **Household (optional):** monthly **standing charge**, billed daily
+   (`12 months / 365 days`) and added to grid costs.
+3. **Solar:** start date, optional purchase costs of the solar system (without
+   battery) and battery (for its own payback). With Germany set as country,
+   also the optional EEG 2009 **self-consumption bonus**
+   (*Eigenverbrauchsvergütung*) and its end date.
+4. **Heat pump:** electricity meters from *Individual devices*, optional heat
+   meters, former heating (gas, heating oil, LPG, pellets, district heating,
+   electric heating, or none), extra purchase cost (optional), average former
+   heating price, fallback COP (if heat meters are missing or started later),
+   optional own electricity tariff, and optional live fuel-price sensor.
+5. **Electric car:** wallbox meters from *Individual devices*, comparison
+   (combustion car or none), extra purchase cost (optional), EV consumption
+   (at the wallbox, with charging losses), combustion car consumption, fuel
+   price, optional own tariff, optional employer **reimbursement per kWh**, and
+   optional live fuel-price sensor.
+
+</details>
 
 ## The cards
 
-All cards are in the card picker under their names, in Home Assistant's
-language, English or German, and follow light and dark themes on phones and
-desktops. Like Home Assistant's energy cards, those that follow the energy date
-selection take `collection_key` in YAML, for a date selection with a key of its
-own; without one they follow the dashboard's.
+All seven cards are available in the card picker with a visual editor, follow
+light and dark themes, and accept `collection_key` in YAML for custom energy
+date selections. Info icons on card headers explain the underlying rule.
 
-Their legends name only what occurs in the period, or in the period compared
-with: a month without expensive hours has no "Grid expensive", and without
-cheap or expensive hours the grid power is just "Grid". Where the numbers need
-a rule to be understood, an info icon at the end of the header explains them,
-as on Home Assistant's self-sufficiency gauge. A pointer shows it while over
-the icon; a tap keeps it open.
-
-| Card | Shows | Options |
+| Card | Shows | Main options |
 |---|---|---|
-| [Power flow](#power-flow) | Where the power comes from and goes right now | Title |
-| [Economics](#economics) | Savings, investments, and balance of each area since counting began | Title |
-| [Savings](#savings) | What was saved in the selected period | Area |
-| [Heat meters](#heat-meters) | Heat, electricity, and COP per heat pump meter | None |
-| [History](#history) | A figure over time as bars | Period, area, figure, split, lines |
-| [Key figures](#key-figures) | One figure for a period | Period, source, area, figure |
-| [Breakdown](#breakdown) | Shares of a whole as a ring or bars | Period, area, split, display |
+| **Power flow** | Live power in vs. out from the energy dashboard's power sensors | Title |
+| **Economics** | Savings (12 months & total), investments, balance, and payback time | Title |
+| **Savings** | Period savings breakdown (total, heat pump, or electric car) | Area |
+| **Heat meters** | Heat, electricity, and COP per heat pump meter | None |
+| **History** | Bars over time (energy, costs, savings, feed-in) with comparison & lines | Period, area, figure, split, lines |
+| **Key figures** | Single stat card from Electricity Lens, any HA statistic, or any entity | Period, source, area, figure |
+| **Breakdown** | Shares as a ring or bars (by source, by device, or custom statistics) | Period, area, split, display |
 
-### Power flow
-
-Where the power comes from right now and where it goes, as two bars of the same
-length: above the solar panels, the battery, and the grid; below each consumer,
-Other, the battery, and the feed-in. In equals out, so the bars fit any
-household, with any number of devices. A sentence above says how much of the
-consumption the own power covers, and a list below names each part with its
-power; a part with one sensor opens its dialog. The chip shows the power the
-house takes.
-
-The card reads the power sensors of the energy dashboard: those of the grid,
-the solar panels, and the battery, and those of the individual devices. It
-needs one for the grid. Devices that belong to a category show as that
-category, as in the consumption by device; Other is the consumption minus the
-devices with a power sensor. The card follows the sensors' states, without
-statistics.
-
-### Economics
-
-The card finds the areas by itself and is built like the totals table of Home
-Assistant's energy dashboard: one row per area with what it saved in the last
-twelve months, what it has saved, its investment, and its balance, then a row with
-the totals. Above the table a sentence says how much of all investments is
-paid back and, once there are yearly savings, in about how long everything is
-in the plus. Below solar a quieter row shows its battery's part. Without any
-investment only the savings appear. A row opens its sensor, which also says
-since when it counts. The card can be used with keyboard and screen reader.
-
-### Savings
-
-What was saved in the selected period, as a table: by self-consumption, by the
-feed-in, by the heat pump, and by the electric car, each with its energy and
-amount. The info icon says what each row counts, for example what the former
-heating would have cost. The amounts are those of the economics card, so they
-add up without counting solar power twice; the saving on the Heating and
-Charging views includes the device's solar power and can be higher. The card
-follows the energy date selection, without one this month. Where a period
-holds a saving but no energy, the energy shows as a dash: the household's
-figures can begin later than the savings.
-
-With `area: heat_pump` or `area: wallbox` it reckons up that area's saving
-instead: what the former heating or a combustion car would have cost, less the
-heat pump's electricity costs or the car's charging costs, and how the saving
-splits: the part the economics card counts for the heat pump or car, and the
-part it counts for solar, which gets the benefit of solar power. The card
-editor offers only the areas that are set up.
-
-### Heat meters
-
-COP by device: heat, electricity, and COP of each of the heat pump's meters in
-the selected period, for example heating and hot water, with their total below.
-It needs a heat meter per electricity meter and has no options.
-
-### History
-
-A figure per hour, day, month, or year as bars, in the look of the energy
-dashboard, set up in the card editor. Without options it shows what each
-category saved, stacked by category; a month in which a category cost more
-than it saved shows below the line.
-
-| Option | Choices |
-|---|---|
-| Period | *Follow the date selection*, a fixed period such as last month or this year, or all years from the first one with a value |
-| Area and figure | The savings of all areas, or an area's consumption, costs, savings, or feed-in |
-| Split | By source (solar, cheap, normal, and expensive grid power, for the household with the feed-in below the line and outside the total) for consumption and the costs of the household, heat pump, and car; for the household's costs also by bill item (standing charge and grid power by price level, without the feed-in), with the bill's lines as a table below the chart; by device (top-level devices and Other) for the household's consumption and costs; or none |
-| Line | A share or price of the same area on a second axis, for example the average price or the self-sufficiency; for the household also the grid price |
-| Further lines | Any statistics, for example the outside temperature: their mean, or their total for meters |
-
-With an *Energy date selection* card on the same dashboard it follows the
-selected period as the energy dashboard does: hours for a day, days for a week
-or month, months for a year. When the date selection compares with an earlier
-period, its bars stand paler next to the selected ones. Without a date
-selection it shows the savings per year since counting began, other figures
-for this month. The chip at the top shows the total of the bars.
+<details>
+<summary>YAML examples for custom dashboards</summary>
 
 ```yaml
 type: custom:electricity-lens-history-card
@@ -343,80 +185,12 @@ lines:
   - statistic: sensor.outside_temperature
 ```
 
-### Key figures
-
-One figure for a period as a small card, like the stat cards of the energy
-dashboards; several figures are several cards. The period is *Follow the date
-selection* (this month without an *Energy date selection* card), or a fixed one
-such as today, last month, or this year, so the card also works on dashboards
-without a date selection.
-
-A card has one of three sources:
-
-| Source | Shows |
-|---|---|
-| Energy data | A figure of an area, computed by Electricity Lens, usually with a line below that explains it; `secondary: none` in YAML hides the line |
-| Statistic | Any statistic of Home Assistant, as it is: its total over the period for a meter, its mean, minimum, or maximum for a measurement; the mean can show the range of the period below. The editor offers only what the statistic has |
-| Entity | Any entity's current state, as Home Assistant shows it |
-
-Areas and their figures:
-
-| Area | Figures |
-|---|---|
-| Household | Consumption, costs, average price, self-sufficiency (solar share), cheap and expensive grid power with the share of hours of that level (where the grid price had it) |
-| Grid | Grid import, feed-in, the electricity bill (what the supplier charges, without the feed-in), grid costs with their parts, average grid price, tariff saving (where the grid price had levels) |
-| Solar | Solar production, self-consumption, saving (with the solar panels), the battery's part of it (with a battery), solar today and tomorrow (with a forecast in the energy dashboard), payback and return (with an investment) |
-| Heat pump | Electricity, electricity costs, average price, average grid price, solar share, heat, COP, heat price, comparison costs (the former heating), saving with the part by solar power, payback and return (with an investment) |
-| Electric car | Charged energy, charging costs, average price, average grid price, solar share, distance, costs per 100 km, comparison costs (the combustion car), saving with the part by solar power, payback and return (with an investment) |
-| Each device, Other | Consumption, costs, average price, average grid price, solar share, cheap and expensive grid power |
-
-The card computes nothing beyond adding up the hours of the period, taking one
-such sum from another, and dividing two of them, for example costs by
-consumption; every cost and share per hour comes from the integration.
-
 ```yaml
 type: custom:electricity-lens-figures-card
 period: energy_date
 area: household
 figure: cost
 ```
-
-```yaml
-type: custom:electricity-lens-figures-card
-statistic: sensor.outside_temperature
-value: mean
-secondary: range
-```
-
-```yaml
-type: custom:electricity-lens-figures-card
-entity: sensor.electricity_price
-name: Price now
-```
-
-### Breakdown
-
-Shares of a whole for a period, as a ring or as bars, set up in the card
-editor. The ring is drawn like the pie of Home Assistant's devices graph: each
-share labeled outside, the total in the middle, and a legend below that hides
-a share with a tap.
-
-- **By source**: solar power and grid power by price level, for the household,
-  a device, or Other.
-- **By device**: the household's consumption or costs by top-level device and
-  Other, each with its consumption and average price, or a category's devices,
-  such as the heat pump's heating and hot water. Bars can be colored by the
-  sources of each device, in the bar's own unit: a bar of costs splits by what
-  each source cost. A device that would read as zero is left out.
-- **Statistics**: the shares of any statistics as they are, in their unit, for
-  example the heat for heating and hot water from the heat pump's own sensors.
-  They need a total and one unit; otherwise the card says why it shows no
-  shares.
-
-A bar whose device or statistic is an entity opens its dialog with a tap. When
-the date selection compares with an earlier period, that period shows as a
-paler inner ring, or as a thin bar under each bar. The period is *Follow the
-date selection* (this month without one) or a fixed period.
 
 ```yaml
 type: custom:electricity-lens-breakdown-card
@@ -427,155 +201,81 @@ display: bars
 color_by_source: true
 ```
 
+</details>
+
 ## How it calculates
 
-Electricity Lens reads the recorder's hourly long-term statistics of the meters
-in the energy dashboard and values each hour with the prices of that hour. It
-checks for newly compiled hours every 15 minutes, and at once when the energy
-dashboard changes. When Home Assistant was off, the recorder reports the missed
-energy with the next hour, so no energy is lost; prices of the missing hours
-are not known and the next hour's price is used. Only the power flow card shows
-the current states of the power sensors instead.
+Electricity Lens checks for newly compiled hourly recorder statistics every
+15 minutes (and immediately when the energy dashboard changes).
 
-### The household
+- **Two questions, two numbers (no double counting):** A device's **costs**
+  count its solar power at the lost feed-in compensation (as evcc does), so
+  solar power does not look free. In the **economics**, the benefit of solar
+  power belongs to the PV plant alone and heat pump / EV pay the hour's grid
+  price — so all three savings add up cleanly to the total balance. The
+  *Heating* and *Charging* views also show each device's saving including its
+  solar power and name that solar share.
+- **Price levels & tariff saving:** With dynamic or time-of-use tariffs, the
+  7-day median hourly price is the normal price; hours ≥ 10 % cheaper are
+  *cheap*, hours ≥ 10 % pricier are *expensive*. Flat tariffs simply show
+  *Grid*. The *tariff saving* is what cheap/expensive hours saved compared to
+  the normal price.
+- **Three phases:** Nothing is counted before Home Assistant has data. Between
+  the first data and setup, the entered averages apply. From setup on, changed
+  values or price sensors apply from the next full hour without rewriting past
+  hours.
+- **Measurements are facts:** Electricity Lens never filters readings. Fix bad
+  readings in **Developer tools › Statistics**, then run *Recompute*. Negative
+  savings are shown honestly, and yearly averages appear once 12 months of data
+  exist.
 
-The household is always computed, from the energy dashboard alone. For every
-hour Electricity Lens derives:
+<details>
+<summary>Calculation details (household mix, battery, former heating, EV)</summary>
 
-- **Consumption** of the household (grid import − feed-in + solar production +
-  battery discharge − battery charge), of each individual device, and of
-  "Other", what the household used beyond its devices. Of a device and its
-  sub-devices (*Upstream device* in the energy dashboard), only the outer one
-  counts towards "Other". All consumers add up to the household: a meter that
-  books several hours at once reports more than the household used in that
-  hour, and later hours of "Other" pay the surplus back. A meter that runs back
-  was reset or corrected, which counts as no energy.
-- **Mix**: how much of each consumption was solar power and cheap, normal, or
-  expensive grid power. Solar power used in the house is shared among the
-  consumers of that hour in proportion to their consumption. A home battery
-  keeps where its energy came from: what it charged from the grid is grid
-  power when it is used, what it charged from solar power is solar power.
-  What it gives is taken in proportion from what it holds, at the losses it
-  had so far. What it held before the statistics began counts as solar power.
-- **Costs** of each consumption: grid power at what a kWh cost in that hour, or
-  at the own tariff of heat pump or electric car for their devices; solar power
-  at the feed-in compensation it did not earn, as evcc does. With a
-  self-consumption bonus it gives up the feed-in compensation less the bonus,
-  never less than nothing. A battery's energy
-  costs what it did when it was stored, with its losses. What a kWh cost
-  comes from the energy dashboard's costs, which price each kWh at its moment,
-  so a car charging in the cheap minutes of an hour pays less than the hour's
-  mean price. Where those costs do not fit the prices of the hour, for example
-  after a gap in the meter, the mean price counts.
-- **Grid costs**: imports at what they cost, minus the feed-in compensation,
-  plus the standing charge if one is entered. The **electricity bill** is what
-  the supplier charges: the imports and the standing charge, without the
-  feed-in compensation.
+- **Household & "Other":** Consumption is `grid import − feed-in + solar
+  production + battery discharge − battery charge`. Top-level *Individual
+  devices* are subtracted to form *Other*. Solar power used in the house is
+  split proportionally among the consumers of that hour.
+- **Home battery:** Tracks solar vs. grid origin and round-trip losses. Its
+  saving is what it adds to the same solar plant without a battery; the rest
+  is attributed to the solar panels so both sum to the solar saving.
+- **Electricity bill vs. grid costs:** The *electricity bill* is grid imports
+  plus standing charge; *grid costs* also subtract feed-in compensation.
+- **Solar saving:** Self-consumed solar valued at the hour's electricity price,
+  plus feed-in compensation, plus any EEG 2009 self-consumption bonus.
+- **Former heating comparison:** Heat comes from heat meters where measured,
+  otherwise `electricity × COP`. Assumed energy content & efficiency:
 
-### Price levels and the tariff saving
+  | Former heating | Unit | Energy per unit | Efficiency |
+  |---|---|---|---|
+  | Gas | kWh | 1 kWh | 92 % |
+  | Heating oil | litre | 10 kWh | 92 % |
+  | LPG | litre | 6.57 kWh | 92 % |
+  | Pellets | kg | 4.8 kWh | 88 % |
+  | District heating | kWh heat | 1 kWh | 100 % |
+  | Electric heating | kWh | 1 kWh | 100 % |
 
-Price levels follow the grid price on their own; there is nothing to set.
+- **Electric car saving:** Distance is estimated from charged energy and EV
+  consumption, valued at combustion fuel cost minus charging electricity cost,
+  plus any per-kWh employer reimbursement.
 
-- The **normal price** is the price of most hours of the last 7 days (their
-  median), such as the high rate beside a cheap night window.
-- Grid power is **cheap** at a price at least 10 % below it and **expensive**
-  at least 10 % above, judged by what a kWh cost in its hour.
-- So a flat tariff has no levels, a tariff with a cheap window has cheap hours,
-  a tariff with three stages or a dynamic one has both, and windows of supplier
-  and grid fees that overlap are simply their price. After a change of tariff
-  the normal price takes a few days to follow.
-- Grid power at an own tariff of heat pump or electric car has one price, so it
-  has no level.
-
-The **tariff saving** is what cheap grid power cost less, and expensive grid
-power more, than at the normal price. Beside it stands the share of grid power
-from cheap hours, compared with the share of hours that were cheap: drawn
-evenly, the two would be equal. The tariff saving is not part of the balance,
-because the savings already count every kWh at its real price.
-
-### Savings
-
-There are three categories. Each compares reality with the alternative it
-replaced.
-
-| Category | Saving | Compared with |
-|---|---|---|
-| Solar | Solar power used in the house, valued at the electricity price of that hour, plus the feed-in compensation received, plus a self-consumption bonus on production minus feed-in, as the grid operator pays it. A home battery counts as part of the solar panels; its part of the saving and the bonus are shown on their own. | No solar: all electricity from the grid, no feed-in. |
-| Heat pump | What the former heating would have cost for the same heat, minus what the heat pump's electricity cost. | The former heating, with the fixed values below. Heat comes from heat meters where they measured, otherwise from electricity × COP. |
-| Electric car | What fuel would have cost for the same distance, minus what the charging electricity cost, plus a reimbursement per kWh charged. | A combustion car. The distance follows from the energy charged at the wallbox and the electric car's consumption. Compared with nothing, a reimbursed car saves its reimbursement minus what the charging electricity cost. |
-
-- **No double counting.** The three savings add up to the household's total
-  saving, the balance before investments. The benefit of solar power belongs
-  to the solar panels alone; heat pump and electric car pay for all their
-  electricity at the price of that hour, even when the sun delivered it.
-- **Costs and savings answer different questions.** A device's costs count its
-  solar power at the lost feed-in compensation; in the economics its
-  electricity counts at the grid price, solar power or not, so nothing counts
-  twice. On the key figures and charts of a heat pump or car, the saving
-  includes its solar power, with that part below the key figure.
-- **The battery's part.** Of the solar saving, the battery's is what it adds to
-  the same solar panels without it: what it gives, valued at the hour's
-  electricity price or, when fed in, the feed-in compensation, minus the solar
-  power it stores at the feed-in compensation it did not earn and the grid
-  power it charges at the hour's price. The rest is what the solar panels saved
-  without the battery, so the two add up to the solar saving. A battery
-  measured per direction in the energy dashboard (from the grid, from solar,
-  to home, to the grid) says which power went where. For one measured only in
-  total, the battery is taken to charge from solar power first and to give to
-  the house first.
-- **Prices at the time of use.** The electricity price of each hour is what the
-  energy dashboard charged for it, so dynamic tariffs are handled hour by hour.
-  With several tariffs, such as day and night, the average of the hour counts.
-  Heat pump and electric car can have an own tariff instead.
-- **Measurements are facts.** Electricity Lens never filters or corrects
-  readings. If a meter recorded a wrong value, fix it in Home Assistant's
-  statistics tools, which also fixes the energy dashboard, then choose
-  *Recompute*.
-- **Honest numbers.** Savings can be negative for a while, for example when
-  electricity is expensive and gas is cheap, and the cards show that. There is
-  no yearly average before twelve months of data, because seasons would
-  distort it. Heat that was estimated instead of measured is marked as such.
-
-The former heating would have paid per kWh of heat:
-
-| Former heating | Price per | Energy per unit | Efficiency |
-|---|---|---|---|
-| Gas | kWh | 1 kWh | 92 % |
-| Heating oil | litre | 10 kWh | 92 % |
-| LPG | litre | 6.57 kWh | 92 % |
-| Pellets | kilogram | 4.8 kWh | 88 % |
-| District heating | kWh of heat | 1 kWh | 100 % |
-| Electric heating | kWh | 1 kWh | 100 % |
-
-### Three phases
-
-Each category counts from the first hour Home Assistant has data for it.
-
-| Phase | What counts |
-|---|---|
-| Before Home Assistant had data | Nothing. There is no starting value and no import. The card says since when it counts. |
-| From the first data to the setup | One average per value (gas, oil, or fuel price, consumptions, COP, own tariff), entered at setup, because Home Assistant does not know earlier prices. |
-| From the setup on | The averages as starting values. Changed values and a price sensor apply from the next full hour; what was computed stays, just as the energy dashboard treats a new electricity price. |
+</details>
 
 ## Sensors and statistics
 
-### Sensors
+Each active category with savings is a device with sensors you can use in
+automations; an additional device holds the overall **Balance**.
 
-Each category is a device with these sensors; one more device holds the
-overall balance. A heat pump without a former heating, or a car compared with
-nothing, saves nothing, so it has none: its figures are statistics the cards
-show.
-
-| Entity | Description |
+| Sensor | Description |
 |---|---|
-| Saving | Total saving since counting began, in your currency. Its history is the statistic *electricity_lens:pv_saving*, *…heat_pump_saving*, or *…wallbox_saving* (named after the sensor), including the computed past; you can pick it in Home Assistant's statistics cards. Its attributes show the statistic's id, since when it counts, the investment, the saving minus the investment, from when yearly figures exist, the gas, oil, or fuel price in effect now, and for the heat pump the former heating and whether heat was partly estimated. The solar's has its battery's part, with its saving, investment, yearly saving, payback, years left, and since when it counts, and its self-consumption bonus, with its saving and yearly saving. |
-| Paid back | Share of the investment the saving has covered, in percent. Unknown without an investment. Its attributes show the investment and the years left at the saving per year. |
-| Saving per year | What the last twelve months saved: each season once, and a plant that grew, a new battery, or a new tariff counts as it is now. Unknown before twelve months of data. |
-| Return per year | Internal rate of return so far, in percent per year: the investment at the start of counting, the saving evenly over the years since, and no value left at the end. Zero when the saving has just covered the investment, and unknown before that or without an investment. It leaves out maintenance, and it comes out too high for a plant bought before the data begins and too low for one that grew later. Its attributes show how far the saving has gone beyond the investment. |
-| Solar left today, Solar tomorrow | The solar forecast in kWh for the rest of today and for tomorrow over all forecasts of the energy dashboard, updated every 15 minutes. Only with a forecast in the energy dashboard. Their attributes show the best solar day of the last twelve months, the scale of the dashboard's gauges, and whether the data covers all twelve months. |
-| Balance | All savings minus all investments. Unknown while any category is calculating or has no data yet. Its attributes show all savings, all investments, the yearly savings, the share of all investments the savings have covered, the years until they cover them at the yearly savings, and, while the past is computed, how far it is in percent. |
+| **Saving** | Total saving since counting began (with long-term statistic history and rich attributes) |
+| **Paid back** | Percentage of the investment covered so far (requires purchase/extra cost) |
+| **Saving per year** | Saving over the last 12 months (available after 12 months of data) |
+| **Return per year** | Internal rate of return in %/year once the investment is paid back |
+| **Solar left today / tomorrow** | Remaining today & tomorrow solar forecast in kWh (with forecast configured) |
+| **Balance** | All savings minus all investments, with overall payback and progress attributes |
 
-Notify when the heat pump has paid for itself:
+Example automation — notify when the heat pump has paid for itself:
 
 ```yaml
 triggers:
@@ -588,213 +288,128 @@ actions:
       message: "The heat pump has paid for itself."
 ```
 
-### Statistics
+<details>
+<summary>Long-term statistics reference (<code>electricity_lens:*</code>)</summary>
 
-Electricity Lens keeps a long-term statistic of its own for every figure Home
-Assistant has no statistic for, including the computed past; it copies none.
-They appear in Home Assistant's statistics pickers, for example in the
-*Statistics graph* card, under their names such as "Household consumption" or
-"Washer costs".
+Electricity Lens stores long-term statistics under `electricity_lens:` for
+every computed figure (energy in kWh, money in your currency). They appear in
+Home Assistant's statistics pickers under readable names.
 
 | Statistic | Content |
 |---|---|
-| `electricity_lens:household_energy`, `…_solar`, `…_cheap`, `…_expensive`, `…_cost` | The household's consumption, its solar power, its cheap and expensive grid power, and its costs |
-| `electricity_lens:household_solar_cost`, `…_cheap_cost`, `…_expensive_cost` | What of the household's costs falls on its solar power and on its cheap and expensive grid power |
-| `electricity_lens:other_…` | The same for "Other" |
-| `electricity_lens:device_<meter>_solar`, `…_cheap`, `…_expensive`, `…_cost`, `…_solar_cost`, `…_cheap_cost`, `…_expensive_cost` | The same for each individual device, without its consumption, which the device's own statistic already holds; `<meter>` is the device's statistic id as a slug, for example `device_sensor_washer_cost` for `sensor.washer` |
-| `electricity_lens:grid_cost` | Grid costs: imports minus feed-in compensation plus standing charge |
-| `electricity_lens:grid_import_cost`, `…grid_feed_in`, `…grid_standing_charge` | What the imports cost, what the feed-in earned, and the standing charge |
-| `electricity_lens:grid_cheap_saving` | The tariff saving: what cheap grid power cost less and expensive grid power more than at the normal price |
-| `electricity_lens:grid_hours`, `…grid_cheap_hours`, `…grid_expensive_hours` | The hours counted, and those whose price was cheap or expensive, whatever the household drew |
-| `electricity_lens:pv_saving`, `…heat_pump_saving`, `…wallbox_saving` | The categories' savings |
-| `electricity_lens:pv_battery_saving` | The battery's part of the solar saving |
-| `electricity_lens:pv_bonus_saving` | The self-consumption bonus, part of the solar saving |
-| `electricity_lens:heat_pump_heat`, `…heat_pump_alternative_cost`, `…heat_pump_solar_saving` | The heat pump's heat (measured or estimated), what the former heating would have cost for it, and what its solar power adds to its saving |
-| `electricity_lens:wallbox_distance`, `…wallbox_alternative_cost`, `…wallbox_solar_saving` | The distance charged, what a combustion car would have paid for fuel, and what its solar power adds to its saving |
-| `electricity_lens:wallbox_reimbursement` | What the employer reimbursed for the energy charged at home, part of the car's saving |
+| `electricity_lens:household_energy`, `…_solar`, `…_cheap`, `…_expensive`, `…_cost` | Household consumption, solar/cheap/expensive shares, and costs |
+| `electricity_lens:household_solar_cost`, `…_cheap_cost`, `…_expensive_cost` | Household costs split by source |
+| `electricity_lens:other_…` | Same for "Other" |
+| `electricity_lens:device_<meter>_solar`, `…_cheap`, `…_expensive`, `…_cost`, `…_solar_cost`, `…_cheap_cost`, `…_expensive_cost` | Same per individual device (`<meter>` is the slugged statistic ID) |
+| `electricity_lens:grid_cost`, `…_import_cost`, `…_feed_in`, `…_standing_charge` | Grid costs, import costs, feed-in earnings, and standing charge |
+| `electricity_lens:grid_cheap_saving` | Tariff saving from cheap vs. expensive hours |
+| `electricity_lens:grid_hours`, `…_cheap_hours`, `…_expensive_hours` | Counted hours and hours by price level |
+| `electricity_lens:pv_saving`, `…_battery_saving`, `…_bonus_saving` | Solar saving, battery share, and self-consumption bonus |
+| `electricity_lens:heat_pump_saving`, `…_heat`, `…_alternative_cost`, `…_solar_saving` | Heat pump saving, heat, former heating cost, and solar share |
+| `electricity_lens:wallbox_saving`, `…_distance`, `…_alternative_cost`, `…_solar_saving`, `…_reimbursement` | EV saving, estimated distance, fuel comparison cost, solar share, and reimbursement |
 
-Energy is in kWh, money in your currency. Hours in which a figure did not
-change are not stored; statistics cards carry the sum over them.
+</details>
 
 ## Changing things later
 
-**Configure** on the integration page changes the household:
-
-| Option | What it does |
-|---|---|
-| Standing charge | A new standing charge applies from the next full hour. |
-| Recompute | Computes everything again with the current data, the household and all categories, for example after you fixed a wrong reading in the statistics. All values stay. |
-
-Categories are config subentries. On the integration page each category has
-**Reconfigure** and **Delete**, and there are buttons to add the categories not
-set up yet; they lead through the same steps as the setup. **Reconfigure**
-opens a menu:
-
-| Option | What it does |
-|---|---|
-| Values from now on | New prices, consumptions, COP, tariff, or price sensor. They apply from the next full hour. |
-| Averages before the setup | Corrects the averages of the time before the setup. That time is computed again. |
-| Meters and extra cost | Other meters or another former heating compute everything again; another former heating asks for its prices. The extra cost applies at once. |
-| Recompute | Computes the category again with the current data, for example after you fixed a wrong reading in the statistics. All values stay. |
-| Purchase cost (solar) | The plant's and the battery's. Applies at once. |
-| Self-consumption bonus (solar) | In Germany, or once entered. Computes everything again. |
-
-Changes in the energy dashboard are followed automatically: changes to its
-grid, solar, battery, or devices compute the household again, and a category
-whose meters changed.
-
-The rule behind it: a fact with a date, such as a price or a standing charge,
-applies from the next full hour, so what was computed stays. A rule of the
-calculation, or a correction of the past, applies to the whole history.
+- **Household** (**Configure** on the integration page): update the standing
+  charge (applies from the next full hour) or trigger a full **Recompute**.
+- **Categories (subentries):** use **Reconfigure**, **Delete**, or add missing
+  categories directly on the integration page. *Values from now on* apply from
+  the next full hour; corrections to *Averages before the setup*, meters, or
+  *Recompute* recalculate the history.
+- Changes in Home Assistant's energy dashboard are picked up automatically.
 
 ## FAQ
 
 **Why do my costs differ from the energy dashboard?**
-The energy dashboard shows what the grid imports cost. Electricity Lens shows
-that too, as *grid import cost* and within the *electricity bill*, which also
-holds the standing charge. Its *costs* answer another question: what your
-consumption cost, so they also count the solar power you used, at the feed-in
-compensation you did not earn by using it. Without that, a device running on
-solar power would look free.
+The energy dashboard shows grid import costs. Electricity Lens shows that as
+*grid import cost* and in the *electricity bill*, while device *costs* also
+count used solar power at the lost feed-in compensation so solar power does not
+look free.
 
 **Why does the electricity bill differ from my supplier's bill?**
-It counts what the energy dashboard's meter and price say, hour by hour. A
-price that is wrong in Home Assistant, a missing standing charge, or a bill
-period that does not match the month all make a difference. Discounts, taxes
-outside the kWh price, and credits are not known to Home Assistant.
+It sums your energy dashboard's hourly meters and prices plus the standing
+charge. Discounts, credits, extra taxes outside the kWh price, or non-calendar
+billing periods are not known to Home Assistant.
 
-**Does it work with dynamic tariffs such as Tibber, Octopus, or Nord Pool?**
-Yes. Electricity Lens uses whatever price the energy dashboard has, a price
-entity or a cost statistic, hour by hour. Price levels and the tariff saving
-follow the prices on their own, so you see how much grid power you bought in
-cheap hours.
+**Why can a saving be negative, or yearly savings be unknown?**
+When electricity is expensive and gas or fuel cheap, a heat pump or EV can cost
+more than what it replaced for a period — Electricity Lens shows that honestly.
+Yearly averages require 12 months of data so seasons do not distort them.
 
-**I have a flat tariff. Why is there nothing about cheap hours?**
-A flat price has no levels, so there are no cheap or expensive hours, and the
-dashboard leaves those figures out. The grid power is then just "Grid".
+**Does it work with dynamic tariffs, flat tariffs, a balcony plant, or a battery?**
+Yes. Dynamic tariffs (Tibber, Octopus, Nord Pool, …) are valued hour by hour
+with automatic price levels; flat tariffs simply omit price levels. A balcony
+plant without a feed-in meter counts all solar as self-consumed; a home battery
+counts as part of the solar system with its own saving share and payback.
 
-**Why is my heat pump's saving lower than I expected?**
-It compares with the former heating's energy price only: the standing charge of
-a former gas connection, maintenance, and the chimney sweep are left out. If
-you cancelled the gas connection, your real saving is higher. Check too that
-the price of the former heating and, without heat meters, the COP are right.
-
-**Why is a saving negative?**
-When electricity is expensive and gas or fuel cheap, a heat pump or electric
-car can cost more than what it replaced, for a month or longer. Electricity
-Lens shows that instead of hiding it.
-
-**Why is there no yearly saving or payback date yet?**
-A yearly average needs twelve months of data; before that, seasons would
-distort it.
-
-**Does it count solar power twice?**
-No. The three savings add up to the balance: the benefit of solar power belongs
-to the solar panels, and heat pump and car pay for all their electricity at
-the grid price. Only their own views add their solar power to their saving, and
-name that part.
-
-**I have a balcony plant without a feed-in meter.**
-That works. All solar power then counts as used in the house; the setup warns
-about it.
-
-**I have a home battery.**
-It counts as part of the solar system. Its part of the solar saving is shown on
-its own, with its own payback if you enter its purchase cost.
-
-**How long does the first computation take?**
-A few minutes for several years of data, longer on a Raspberry Pi. The cards
-show the progress, and a restart continues where it stopped.
-
-**Does it change my energy dashboard or my data?**
-No. It only reads the energy dashboard and the recorder's statistics, and
-writes statistics of its own under `electricity_lens:`. Deleting the
-integration removes them.
-
-**Does it send data anywhere?**
-No. It runs locally and calls no online service.
+**Does it modify my existing data or call any online service?**
+No. It only reads your energy dashboard and recorder statistics, writes its own
+`electricity_lens:` statistics, and runs 100 % locally.
 
 **I fixed a wrong meter reading. How do I update the figures?**
-Choose *Configure › Recompute* on the integration page. It computes everything
-again with the corrected statistics.
+Fix the reading in **Developer tools › Statistics**, then run **Configure ›
+Recompute** on the integration page (or **Reconfigure › Recompute** on a single
+category if only its own meter such as a heat meter was affected).
 
-**I took control of the dashboard. Why don't I get new views?**
-A dashboard taken over keeps the views it stored. To get the current layout,
-add the Electricity Lens dashboard again, or copy the new cards into yours.
-
-**Which languages are there?**
-English and German, following Home Assistant's language.
+**Which languages are supported?**
+English, German, and Italian for the integration (cards currently in English
+and German), following Home Assistant's language.
 
 ## Troubleshooting
 
-- **Setup ends right away**: the energy dashboard has no grid import with an
-  electricity price. The message links to the energy dashboard.
-- **Heat pump or electric car are not offered**: their meters must be listed
-  under *Individual devices* in the energy dashboard.
-- **A figure jumps implausibly**: a meter probably recorded a wrong reading.
-  Fix it under **Developer tools › Statistics**, then choose *Configure ›
-  Recompute* on the integration page. It computes the household and all
-  categories again, as costs and solar power of the devices build on the
-  household. If only a category's own meter was wrong, such as a heat meter,
-  *Reconfigure › Recompute* for that category is enough.
-- **A repair issue says a meter or price sensor is missing**: it was removed.
-  The category keeps its last figures, or the sensor's last price. Add it back,
-  or choose another one with *Reconfigure*.
-- **No payback percentage**: enter the purchase or extra cost.
-- **The card says it is calculating for long**: if its percentage no longer
-  rises, download the diagnostics from the integration page and open an
-  [issue](https://github.com/ignazhabibi/ha-electricity-lens/issues) with them.
+- **Setup ends right away:** the energy dashboard has no grid import with an
+  electricity price.
+- **Heat pump or electric car not offered:** add their electricity meters under
+  *Individual devices* in the energy dashboard first.
+- **Implausible jump in a figure:** fix the bad meter reading under **Developer
+  tools › Statistics**, then run **Recompute**.
+- **Repair issue about a missing meter or price sensor:** the entity was
+  removed; restore it or pick a new one under **Reconfigure**.
+- **No payback percentage:** enter the purchase or extra cost in setup or
+  **Reconfigure**.
+- **Stuck calculating:** if the progress stops rising, download diagnostics
+  from the integration page and open an
+  [issue](https://github.com/ignazhabibi/ha-electricity-lens/issues).
 
 ## Known limitations
 
-- Not supported: other alternatives than the former heatings above and a
-  combustion car, or none; gas prices per cubic metre; the standing charge of a
-  former gas or district heating; solar thermal; investments from a helper; and
-  fetching prices from online services. Price sensors you already have can be
-  used, though.
-- The battery's part is split from the solar saving hour by hour, with the
-  battery charging from solar power first and giving to the house first. Within
-  an hour that charges and gives, or that charges from both, the split between
-  the two can differ from what really flowed; their sum cannot.
-- The time before the setup is computed with one average per value, because
-  Home Assistant does not know earlier gas, oil, or fuel prices. A price
-  sensor's history from before the setup is not used.
-- Only data Home Assistant has counts. Savings from before Home Assistant
-  recorded the energy dashboard cannot be imported.
-- Several cars sharing a wallbox use one average consumption.
-- The yearly average is a plain average since counting began; the first and
-  last partial seasons can make it a little high or low.
-- The energy dashboard and the recorder statistics have no public Python
-  interface. Electricity Lens keeps all access to them in one module and raises
-  a repair issue instead of showing wrong numbers if a Home Assistant update
-  changes them.
+- Not supported: alternatives other than the former heatings listed above and a
+  combustion car, gas prices per m³, former heating standing charges, solar
+  thermal, investment helpers, or fetching external prices directly (existing
+  price sensors work).
+- Only data recorded in Home Assistant counts; pre-HA history cannot be
+  imported, and several EVs sharing one wallbox share one average consumption.
+- The energy dashboard and recorder statistics have no public Python interface;
+  Electricity Lens isolates that access and raises a repair issue if a Home
+  Assistant update breaks it instead of producing wrong numbers.
 
 ## Testing a pre-release
 
-Pre-releases, such as `v0.36.0-beta.1`, are for testers. In the Marketplace,
-open Electricity Lens, open its menu (⋮), and choose **Include pre-releases**.
-The newest pre-release is then offered as an update; **Install another
-version** in the same menu picks a specific one. Restart Home Assistant
-afterwards. **Exclude pre-releases** in that menu returns to stable versions:
-an installed pre-release stays until a newer stable version is out. To go
-back to an earlier version, restoring a backup is the safer way.
+Pre-releases (such as `v0.36.0-beta.1`) are for testing. In the Marketplace,
+open Electricity Lens, open its menu (**⋮**), and choose **Include
+pre-releases** (**Install another version** picks a specific one; **Exclude
+pre-releases** returns to stable releases). Restart Home Assistant afterwards.
+To downgrade to an earlier version, restoring a backup is the safest option.
 
 ## Removal
 
-1. Remove the cards from your dashboards.
-2. Go to **Settings › Devices & services › Electricity Lens**, open the menu
-   (⋮) and choose **Delete**. To remove one category only, use **Delete** in
-   that category's menu.
+1. Remove the Electricity Lens dashboard and cards from your dashboards.
+2. Under **Settings › Devices & services › Electricity Lens**, open **⋮ ›
+   Delete** (removes all `electricity_lens:` statistics).
 3. Uninstall Electricity Lens in the Marketplace and restart Home Assistant.
 
-Deleting Electricity Lens removes all statistics it wrote; deleting a category
-removes that category's saving statistic.
-
+<!-- ha-marketplace:exclude-start -->
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md). Automated coding agents also follow
-[AGENTS.md](AGENTS.md). The words on the cards follow [CONTEXT.md](CONTEXT.md).
+[AGENTS.md](AGENTS.md). Card and integration wording follows
+[CONTEXT.md](CONTEXT.md).
 
 ## License
 
-MIT License — see [LICENSE](LICENSE).
+MIT License — see [LICENSE](LICENSE). Provided as is, without warranty: figures
+depend on the data in your Home Assistant and are not financial, tax, or
+investment advice — check decisions that matter against your bills.
+<!-- ha-marketplace:exclude-end -->
