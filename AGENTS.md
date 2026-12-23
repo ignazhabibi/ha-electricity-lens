@@ -47,7 +47,7 @@ affect the solution.
   from `scripts/translations.py`, and `custom_components/electricity_lens/frontend/`
   from `card/src/`. The Marketplace installs exactly what is published. Edit the sources and
   regenerate; the quality gate fails when the generated files are stale.
-- User-facing text exists in English and German. Card texts are in
+- User-facing text exists in English, German, and Italian. Card texts are in
   `card/src/localize.ts`, the integration's in `scripts/translations.py`.
   Before writing or changing any text on a card, in a card editor, in the
   setup or options, or of an entity or statistic, read

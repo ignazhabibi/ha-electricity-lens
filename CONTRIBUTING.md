@@ -86,8 +86,8 @@ title, run `UPDATE_SNAPSHOT=1 npm --prefix card test` and review the diff.
 - Cards read statistics and show them. Calculations belong to the integration.
   Only the power flow card reads current states: the power sensors the energy
   dashboard knows.
-- Colors live in `card/src/colors.ts`, texts in `card/src/localize.ts`, in English
-  and German.
+- Colors live in `card/src/colors.ts`, texts in `card/src/localize.ts`, in
+  English, German, and Italian.
 - The cards follow Home Assistant's energy cards, in light and dark themes, on
   phones and desktops, and by keyboard and screen reader.
 - There is no local preview. Check a change in a Home Assistant instance.
