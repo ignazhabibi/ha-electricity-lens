@@ -354,8 +354,7 @@ Recompute** on the integration page (or **Reconfigure › Recompute** on a singl
 category if only its own meter such as a heat meter was affected).
 
 **Which languages are supported?**
-English, German, and Italian for the integration (cards currently in English
-and German), following Home Assistant's language.
+English, German, and Italian, following Home Assistant's language.
 
 ## Troubleshooting
 
