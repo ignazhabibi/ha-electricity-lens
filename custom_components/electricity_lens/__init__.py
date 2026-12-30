@@ -40,6 +40,7 @@ from .sources import (
     async_listen_energy_updates,
     async_remove_statistics,
     async_statistic_ids,
+    async_wait_recorder,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -158,5 +159,6 @@ async def async_remove_entry(
 ) -> None:
     """Remove the statistics the integration wrote, its progress, and its issues."""
     async_remove_issues(hass)
+    await async_wait_recorder(hass)
     async_remove_statistics(hass, await async_statistic_ids(hass))
     await coordinator_store(hass, entry).async_remove()

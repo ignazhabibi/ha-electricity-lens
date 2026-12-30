@@ -258,8 +258,7 @@ async def async_figures(
         )
     )
     return {
-        "calculating": coordinator.household_state.computing_past
-        or any(result.calculating for result in coordinator.data.categories.values()),
+        "calculating": coordinator.calculating,
         "progress": coordinator.progress(),
         "levels": {level: seen.get(level) for level in (LEVEL_CHEAP, LEVEL_EXPENSIVE)},
         "areas": areas,

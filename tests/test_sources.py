@@ -56,6 +56,26 @@ def test_parse_unified_grid() -> None:
     assert setup.device("sensor.unknown") is None
     assert setup.is_usable
 
+    # Shared solar forecast config entries are deduplicated across arrays.
+    shared_forecast = parse_preferences(
+        {
+            "energy_sources": [
+                {
+                    "type": "solar",
+                    "stat_energy_from": "sensor.solar_east",
+                    "config_entry_solar_forecast": ["fc_shared", "fc_east"],
+                },
+                {
+                    "type": "solar",
+                    "stat_energy_from": "sensor.solar_west",
+                    "config_entry_solar_forecast": ["fc_shared", "fc_west"],
+                },
+            ],
+            "device_consumption": [],
+        }
+    )
+    assert shared_forecast.forecasts == ("fc_shared", "fc_east", "fc_west")
+
 
 def test_parse_legacy_grid_and_battery() -> None:
     """The grid format before 2025.12 and batteries are understood."""
@@ -274,8 +294,19 @@ async def test_statistics(hass: HomeAssistant, data_start: datetime) -> None:
     assert await async_first_hour(hass, []) is None
     assert await async_first_hour(hass, ["sensor.none"]) is None
     assert await async_first_hour(hass, ["sensor.meter"]) == start + 2 * 3600
+    assert await async_end_of_data(hass, []) is None
     assert await async_end_of_data(hass, "sensor.none") is None
     assert await async_end_of_data(hass, "sensor.meter") == start + 5 * 3600
+    assert (
+        await async_end_of_data(hass, ["sensor.none", "sensor.meter"])
+        == start + 5 * 3600
+    )
+    import_hourly(hass, "sensor.meter_later", data_start + timedelta(hours=6), [0, 1])
+    await async_wait_recording_done(hass)
+    assert (
+        await async_end_of_data(hass, ["sensor.meter", "sensor.meter_later"])
+        == start + 8 * 3600
+    )
 
     # How much a statistic grew in a period: its hours 3 and 4 added 1 and 2.
     assert await async_change(hass, "sensor.meter", start + 3 * 3600, end) == 3.0

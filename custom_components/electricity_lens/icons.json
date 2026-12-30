@@ -1,8 +1,17 @@
 {
   "entity": {
     "sensor": {
+      "annual_return": {
+        "default": "mdi:trending-up"
+      },
       "balance": {
         "default": "mdi:scale-balance"
+      },
+      "forecast_rest_today": {
+        "default": "mdi:solar-power-variant-outline"
+      },
+      "forecast_tomorrow": {
+        "default": "mdi:solar-power-variant-outline"
       },
       "payback": {
         "default": "mdi:progress-check"

@@ -222,6 +222,11 @@ def test_effective_meters() -> None:
     assert effective_meters(["heating", "rod", "heating"], parents) == ["heating"]
     cycle = {"a": "b", "b": "a"}
     assert effective_meters(["a"], cycle) == ["a"]
+    assert effective_meters(["a", "b"], cycle) == ["a"]
+    assert effective_meters(["d", "a", "b"], {**cycle, "d": "a"}) == ["a"]
+    three_cycle = {"a": "b", "b": "c", "c": "a"}
+    assert effective_meters(["b", "c", "a"], three_cycle) == ["b"]
+    assert effective_meters(["d", "a"], {**three_cycle, "d": "c"}) == ["a"]
 
 
 def test_summarize() -> None:

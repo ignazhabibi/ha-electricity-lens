@@ -424,6 +424,8 @@ class ElectricityLensCoordinator(DataUpdateCoordinator[PaybackData]):
         self.setup: EnergySetup | None = None
         """The energy dashboard as of the last update."""
         self._without_data: set[str] = set()
+        self._household_without_data = False
+        self._stopping = False
         # What each category saved in the twelve months before its next hour,
         # by figure: its saving per year.
         self._last_year: dict[str, tuple[float, dict[str, float]]] = {}
@@ -436,6 +438,18 @@ class ElectricityLensCoordinator(DataUpdateCoordinator[PaybackData]):
         self.best_solar_day_full_year = False
         """Whether the solar data covers all of the last twelve months."""
         self._best_solar_day_on: date | None = None
+
+    async def async_shutdown(self) -> None:
+        """Stop ongoing chunk loops when the entry unloads or Home Assistant stops."""
+        self._stopping = True
+        await super().async_shutdown()
+
+    @property
+    def calculating(self) -> bool:
+        """Return whether the household or any category is still computing the past."""
+        return (
+            not self._household_without_data and self.household_state.computing_past
+        ) or any(result.calculating for result in self.data.categories.values())
 
     async def async_load(self) -> None:
         """Restore progress and record changed current values."""
@@ -534,26 +548,39 @@ class ElectricityLensCoordinator(DataUpdateCoordinator[PaybackData]):
         if setup.forecasts:
             await self._async_update_best_solar_day(setup.solar)
 
-        grid = setup.grid()
-        if grid is None or grid.import_stat is None:
+        priced_imports = [
+            grid.import_stat for grid in setup.priced_grids if grid.import_stat
+        ]
+        if not priced_imports:
             # Keep the last figures until the energy dashboard is fixed.
+            self._household_without_data = True
+            self._without_data = set(self.configs)
             self._issue(ISSUE_NO_GRID_PRICE, ISSUE_NO_GRID_PRICE)
             return self._results()
         ir.async_delete_issue(self.hass, DOMAIN, ISSUE_NO_GRID_PRICE)
 
         self._check_price_entities()
-        if (end := await async_end_of_data(self.hass, grid.import_stat)) is None:
+        if (end := await async_end_of_data(self.hass, priced_imports)) is None:
             # No grid data yet, so there is nothing to compute.
+            self._household_without_data = True
             self._without_data = set(self.configs)
             return self._results()
+        self._household_without_data = False
+        self._without_data.clear()
         started = time()
         if (computing := self.progress()) is not None:
             _LOGGER.debug("Computing the past, %s %% done", computing)
         # The household comes first: the categories read its devices' costs
         # from its statistics.
+        if self._stopping:
+            return self._results()
         await self._async_advance_household(setup, end)
         for subentry_id, config in self.configs.items():
+            if self._stopping:
+                return self._results()
             await self._async_advance(subentry_id, config, setup, end)
+        if self._stopping:
+            return self._results()
         if computing is not None and self.progress() is None:
             _LOGGER.debug("Computed the past in %.0f s", time() - started)
         await async_wait_recorder(self.hass)
@@ -656,6 +683,7 @@ class ElectricityLensCoordinator(DataUpdateCoordinator[PaybackData]):
             missing = ["solar"]
         if missing:
             # Keep the last figures until the meter is back or replaced.
+            self._without_data.add(subentry_id)
             self._issue(
                 issue_id,
                 ISSUE_MISSING_METER,
@@ -690,13 +718,15 @@ class ElectricityLensCoordinator(DataUpdateCoordinator[PaybackData]):
         if replace:
             state.past_until = end
         start = state.next_hour if state.next_hour is not None else counting_since
-        while start < end:
+        while start < end and not self._stopping:
             chunk_end = min(start + CHUNK, end)
             # A failure halfway must not count its hours again in the next
             # update, so the state changes only once they are written. Each
             # written chunk is kept, so that a restart continues from there.
             progress = deepcopy(state)
             rows = await self._async_compute(config, setup, progress, start, chunk_end)
+            if self._stopping:
+                return
             await self._async_write_history(subentry_id, config, rows, replace=replace)
             await async_wait_recorder(self.hass)
             progress.next_hour = chunk_end
@@ -705,6 +735,8 @@ class ElectricityLensCoordinator(DataUpdateCoordinator[PaybackData]):
             self.async_update_listeners()
             replace = False
             start = chunk_end
+        if self._stopping:
+            return
         if state.next_hour is None:
             # Nothing to compute yet: clear what an earlier computation wrote.
             await self._async_write_history(subentry_id, config, {}, replace=replace)
@@ -1128,7 +1160,9 @@ class ElectricityLensCoordinator(DataUpdateCoordinator[PaybackData]):
             imports = [grid.import_stat for grid in setup.grids if grid.import_stat]
             state.data_start = await async_first_hour(self.hass, imports)
             if state.data_start is None:
+                self._household_without_data = True
                 return
+        self._household_without_data = False
         counting_since = _ceil_hour(state.data_start)
         if state.next_hour is None:
             state.past_until = end
@@ -1145,7 +1179,7 @@ class ElectricityLensCoordinator(DataUpdateCoordinator[PaybackData]):
         start = state.next_hour if state.next_hour is not None else counting_since
         names = await self._async_household_names(setup)
         currency = self.hass.config.currency
-        while start < end:
+        while start < end and not self._stopping:
             chunk_end = min(start + CHUNK, end)
             # As for a category: the state changes only once the hours are
             # written, and each written chunk is kept.
@@ -1153,6 +1187,8 @@ class ElectricityLensCoordinator(DataUpdateCoordinator[PaybackData]):
             rows = await self._async_compute_household(
                 setup, progress, start, chunk_end
             )
+            if self._stopping:
+                return
             for key, series in rows.items():
                 async_write_statistics(
                     self.hass,
@@ -1172,6 +1208,8 @@ class ElectricityLensCoordinator(DataUpdateCoordinator[PaybackData]):
             await self._async_save()
             self.async_update_listeners()
             start = chunk_end
+        if self._stopping:
+            return
         if state.next_hour is None:
             state.next_hour = max(start, counting_since)
 
@@ -1418,7 +1456,7 @@ class ElectricityLensCoordinator(DataUpdateCoordinator[PaybackData]):
         """
         parts: list[tuple[float, float]] = []
         household = self.household_state
-        if household.data_start is not None:
+        if not self._household_without_data and household.data_start is not None:
             areas = len(self.setup.devices) + 2 if self.setup else 2
             parts.append((HOUSEHOLD_AREA_FIGURES * areas, _done(household)))
         for subentry_id, config in self.configs.items():

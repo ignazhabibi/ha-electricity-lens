@@ -738,18 +738,27 @@ def effective_meters(
 
     The energy dashboard records with included_in_stat that a device's
     consumption is part of another device's. Counting both would count twice.
+    If selected meters form a cycle, the first selected meter in the cycle is
+    kept so the whole cycle does not disappear.
     """
     chosen = list(dict.fromkeys(selected))
+    chosen_set = set(chosen)
     result: list[str] = []
+    kept: set[str] = set()
     for meter in chosen:
         parent = parents.get(meter)
         seen = {meter}
-        # Walk up until a selected ancestor, the top, or a loop.
-        while parent is not None and parent not in chosen and parent not in seen:
+        ancestors: list[str] = []
+        while parent is not None and parent not in seen:
+            if parent in chosen_set:
+                ancestors.append(parent)
             seen.add(parent)
             parent = parents.get(parent)
-        if parent is None or parent in seen:
+        if not ancestors or (
+            parent == meter and not any(ancestor in kept for ancestor in ancestors)
+        ):
             result.append(meter)
+            kept.add(meter)
     return result
 
 

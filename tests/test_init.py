@@ -1237,6 +1237,103 @@ async def test_meter_without_data(hass: HomeAssistant, data_start: datetime) -> 
     assert wallbox.attributes["calculating"] is False
 
 
+async def test_second_priced_grid_computes_when_first_has_no_data(
+    hass: HomeAssistant, data_start: datetime
+) -> None:
+    """An empty first grid meter does not block computation for another priced grid."""
+    # Arrange: first priced grid has no data; second priced grid has hourly data.
+    hass.config.currency = "EUR"
+    assert await async_setup_component(hass, "energy", {})
+    empty_grid = {
+        "type": "grid",
+        "stat_energy_from": "sensor.grid_new",
+        "stat_energy_to": None,
+        "stat_cost": None,
+        "stat_compensation": None,
+        "entity_energy_price": None,
+        "number_energy_price": 0.35,
+        "entity_energy_price_export": None,
+        "number_energy_price_export": None,
+    }
+    await set_energy_prefs(
+        hass,
+        {
+            **PREFS,
+            "energy_sources": [empty_grid, *PREFS["energy_sources"]],
+        },
+    )
+    import_hourly(hass, "sensor.grid_import", data_start, [0.0] + [1.0] * (HOURS - 1))
+    await async_wait_recording_done(hass)
+
+    # Act
+    entry = make_entry()
+    await setup_entry(hass, entry)
+
+    # Assert: household computed from the second grid connection.
+    assert entry.runtime_data.calculating is False
+    assert entry.runtime_data.household_state.totals["grid_import_cost"] == (
+        pytest.approx(COUNTED * 1.0 * GRID_PRICE)
+    )
+
+
+@pytest.mark.usefixtures("energy")
+async def test_shutdown_stops_chunk_loops_and_remove_waits_for_recorder(
+    hass: HomeAssistant, data_start: datetime
+) -> None:
+    """Unload stops chunked computation early, and entry removal flushes recorder first."""
+    # Arrange: force multiple chunks and trigger shutdown after the first chunk.
+    entry = make_entry(("pv", PV_DATA))
+    original_compute = ElectricityLensCoordinator._async_compute_household
+    calls = 0
+
+    async def stop_after_first_chunk(
+        self: ElectricityLensCoordinator, *args: Any, **kwargs: Any
+    ) -> Any:
+        nonlocal calls
+        calls += 1
+        result = await original_compute(self, *args, **kwargs)
+        if calls == 1:
+            await self.async_shutdown()
+        return result
+
+    with (
+        patch.object(coordinator_module, "CHUNK", 12 * HOUR),
+        patch.object(
+            ElectricityLensCoordinator,
+            "_async_compute_household",
+            stop_after_first_chunk,
+        ),
+    ):
+        await setup_entry(hass, entry)
+
+    # Assert 1: loop stopped after chunk 1 without writing further chunks.
+    assert calls == 1
+    assert entry.runtime_data.household_state.next_hour is None
+
+    # Act 2: remove the entry and verify async_wait_recorder precedes listing stats.
+    order: list[str] = []
+    real_wait = coordinator_module.async_wait_recorder
+    real_ids = coordinator_module.async_statistic_ids
+
+    async def record_wait(h: HomeAssistant) -> None:
+        order.append("wait")
+        await real_wait(h)
+
+    async def record_ids(h: HomeAssistant) -> list[str]:
+        order.append("ids")
+        return await real_ids(h)
+
+    with (
+        patch("custom_components.electricity_lens.async_wait_recorder", record_wait),
+        patch("custom_components.electricity_lens.async_statistic_ids", record_ids),
+    ):
+        await hass.config_entries.async_remove(entry.entry_id)
+        await hass.async_block_till_done()
+
+    # Assert 2: recorder flush ran before listing statistics to delete.
+    assert order == ["wait", "ids"]
+
+
 def _paired_heat_pump() -> tuple[str, dict[str, Any]]:
     return _heat_pump(
         meters=["sensor.heat_pump", "sensor.washer"],
