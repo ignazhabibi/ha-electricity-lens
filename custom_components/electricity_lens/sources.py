@@ -251,7 +251,7 @@ def parse_preferences(prefs: Mapping[str, Any] | None) -> EnergySetup:
         tuple(solar),
         tuple(batteries),
         devices,
-        tuple(forecasts),
+        tuple(dict.fromkeys(forecasts)),
         grid_power=tuple(power["grid"]),
         solar_power=tuple(power["solar"]),
         battery_power=tuple(power["battery"]),
@@ -656,14 +656,22 @@ async def async_change(
     return None if change is None else float(change)
 
 
-async def async_end_of_data(hass: HomeAssistant, stat_id: str) -> float | None:
-    """Return the end of the last hour the recorder has compiled for a statistic."""
-    rows = await get_instance(hass).async_add_executor_job(
-        get_last_statistics, hass, 1, stat_id, False, {"sum"}
-    )
-    if not (stat_rows := rows.get(stat_id)):
+async def async_end_of_data(
+    hass: HomeAssistant, stat_ids: str | Iterable[str]
+) -> float | None:
+    """Return the end of the last hour the recorder has compiled for any statistic."""
+    ids = [stat_ids] if isinstance(stat_ids, str) else list(dict.fromkeys(stat_ids))
+    if not ids:
         return None
-    return float(stat_rows[0]["start"]) + HOUR  # pyright: ignore[reportTypedDictNotRequiredAccess]
+    instance = get_instance(hass)
+    ends: list[float] = []
+    for stat_id in ids:
+        rows = await instance.async_add_executor_job(
+            get_last_statistics, hass, 1, stat_id, False, {"sum"}
+        )
+        if stat_rows := rows.get(stat_id):
+            ends.append(float(stat_rows[0]["start"]) + HOUR)  # pyright: ignore[reportTypedDictNotRequiredAccess]
+    return max(ends, default=None)
 
 
 def category_statistic_id(category: str, figure: str) -> str:

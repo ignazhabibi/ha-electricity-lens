@@ -318,3 +318,41 @@ async def test_figures_battery_part_of_the_pv_plant(
         "electricity_lens:pv_battery_saving"
     ]
     assert areas["solar"]["investment"] is True
+
+
+async def test_figures_without_recorder_data_is_not_calculating(
+    hass: HomeAssistant, hass_ws_client: WebSocketGenerator
+) -> None:
+    """An empty recorder reports calculating=False instead of polling forever."""
+    from homeassistant.setup import async_setup_component  # noqa: PLC0415
+
+    assert await async_setup_component(hass, "energy", {})
+    await set_energy_prefs(hass, PREFS)
+    await setup_entry(hass, make_entry(("pv", PV_DATA)))
+
+    response = await _figures(hass, hass_ws_client)
+
+    assert response["success"]
+    assert response["result"]["calculating"] is False
+    assert response["result"]["progress"] is None
+
+
+@pytest.mark.usefixtures("energy")
+async def test_figures_missing_meter_after_reset_does_not_freeze_dashboard(
+    hass: HomeAssistant, hass_ws_client: WebSocketGenerator
+) -> None:
+    """A reset category whose meter is missing does not keep calculating=True."""
+    entry = make_entry(
+        ("pv", PV_DATA),
+        ("wallbox", {**WALLBOX_DATA, "meters": ["sensor.removed_wallbox"]}),
+    )
+    await setup_entry(hass, entry)
+
+    response = await _figures(hass, hass_ws_client)
+
+    assert response["success"]
+    assert response["result"]["calculating"] is False
+    assert response["result"]["progress"] is None
+    wallbox = hass.states.get("sensor.electric_car_saving")
+    assert wallbox is not None
+    assert wallbox.attributes["calculating"] is False
