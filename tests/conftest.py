@@ -166,6 +166,7 @@ def import_hourly_mean(
     *,
     low: float | None = None,
     high: float | None = None,
+    unit: str = "EUR/kWh",
 ) -> None:
     """Import a mean statistic, such as a price sensor."""
     async_import_statistics(
@@ -177,7 +178,7 @@ def import_hourly_mean(
             source="recorder",
             statistic_id=statistic_id,
             unit_class=None,
-            unit_of_measurement="EUR/kWh",
+            unit_of_measurement=unit,
         ),
         [
             StatisticData(

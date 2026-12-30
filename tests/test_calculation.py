@@ -483,6 +483,72 @@ def test_battery_hour_energy_from_before_the_statistics() -> None:
     assert hour.solar_cost == pytest.approx(2.0 * 0.08)
 
 
+def test_battery_hour_partial_discharge_keeps_origin() -> None:
+    """A partial discharge never turns remaining grid power into solar power."""
+    # Arrange: 10 kWh charged exclusively from the grid (no PV plant).
+    store: dict[str, float] = {}
+    battery_hour(store, BatteryFlows(grid_in=10.0), price=0.20, feed_in=0.08)
+
+    # Act: discharge 7 kWh, then another 2 kWh.
+    first = battery_hour(store, BatteryFlows(to_house=7.0), price=0.30, feed_in=0.08)
+    second = battery_hour(store, BatteryFlows(to_house=2.0), price=0.30, feed_in=0.08)
+
+    # Assert: all 9 kWh remain grid power; no solar power or solar cost appears.
+    assert first.grid + second.grid == pytest.approx(9.0)
+    assert first.solar + second.solar == pytest.approx(0.0)
+    assert first.grid_cost + second.grid_cost == pytest.approx(2.0)
+    assert first.solar_cost + second.solar_cost == pytest.approx(0.0)
+
+    # Split mixed discharge keeps its 50/50 origin across hours.
+    mixed: dict[str, float] = {}
+    battery_hour(mixed, BatteryFlows(grid_in=4.0), price=0.20, feed_in=0.08)
+    battery_hour(mixed, BatteryFlows(solar_in=4.0), price=0.30, feed_in=0.08)
+    part_a = battery_hour(mixed, BatteryFlows(to_house=3.6), price=0.40, feed_in=0.08)
+    part_b = battery_hour(mixed, BatteryFlows(to_house=3.6), price=0.40, feed_in=0.08)
+    assert part_a.grid + part_b.grid == pytest.approx(3.6)
+    assert part_a.solar + part_b.solar == pytest.approx(3.6)
+    assert part_a.grid_cost + part_b.grid_cost == pytest.approx(0.80)
+    assert part_a.solar_cost + part_b.solar_cost == pytest.approx(0.32)
+
+
+def test_household_hour_negative_price_keeps_other_credit() -> None:
+    """Negative electricity prices credit "other" directly without creating debts."""
+    debts: dict[str, float] = {}
+    # Hour 1: negative price (-0.10 EUR/kWh), no solar, car uses 6 of 10 kWh.
+    negative = _hour(
+        grid_import=10.0,
+        solar=0.0,
+        devices={"car": 6.0},
+        top_level=["car"],
+        price=-0.10,
+        tariffs={},
+        level="cheap",
+        hour_level="cheap",
+        normal=0.30,
+        debts=debts,
+    )
+    assert negative["other_energy"] == pytest.approx(4.0)
+    assert negative["other_cost"] == pytest.approx(-0.40)
+    assert negative["other_cheap_cost"] == pytest.approx(-0.40)
+    assert debts.get("cost", 0.0) == 0.0
+    assert debts.get("cheap_cost", 0.0) == 0.0
+
+    # Hour 2: positive price (+0.30 EUR/kWh) is unaffected by the previous credit.
+    positive = _hour(
+        grid_import=1.0,
+        solar=0.0,
+        devices={},
+        top_level=[],
+        price=0.30,
+        tariffs={},
+        level=None,
+        hour_level=None,
+        normal=0.30,
+        debts=debts,
+    )
+    assert positive["other_cost"] == pytest.approx(0.30)
+
+
 def test_household_hour_with_grid_power_from_the_battery() -> None:
     """The battery's grid power is grid power, at what it cost."""
     # 4 kWh used: 1 from the grid, 2 from the battery's grid power at 0.15

@@ -494,3 +494,128 @@ async def test_self_consumption_bonus_ends(
     assert await _total(hass, "pv_saving", data_start) == pytest.approx(
         COUNTED * PV_PER_HOUR
     )
+
+
+@pytest.mark.usefixtures("energy")
+async def test_price_entity_in_eur_per_mwh(
+    hass: HomeAssistant, data_start: datetime
+) -> None:
+    """A grid price sensor in EUR/MWh is normalized to EUR/kWh for costs and ranges."""
+    # Arrange: 300 EUR/MWh (= 0.30 EUR/kWh), range 200..400 EUR/MWh, paid 0.25 EUR/kWh.
+    grid = {
+        **PREFS["energy_sources"][0],
+        "stat_cost": "sensor.grid_cost",
+        "entity_energy_price": "sensor.price_mwh",
+        "number_energy_price": None,
+    }
+    await set_energy_prefs(
+        hass, {**PREFS, "energy_sources": [grid, *PREFS["energy_sources"][1:]]}
+    )
+    import_hourly_mean(
+        hass,
+        "sensor.price_mwh",
+        data_start,
+        [300.0] * HOURS,
+        low=200.0,
+        high=400.0,
+        unit="EUR/MWh",
+    )
+    import_hourly(
+        hass, "sensor.grid_cost", data_start, [0.0] + [0.25] * COUNTED, unit="EUR"
+    )
+    await async_wait_recording_done(hass)
+
+    # Act
+    await setup_entry(hass, make_entry(("pv", PV_DATA)))
+
+    # Assert: paid price fits normalized range (0.20..0.40) and never multiplies by 1000.
+    assert await _total(hass, "grid_import_cost", data_start) == pytest.approx(
+        COUNTED * 0.25
+    )
+    assert await _total(hass, "pv_saving", data_start) == pytest.approx(
+        COUNTED * (1.5 * 0.30 + 0.5 * FEED_IN_PRICE)
+    )
+
+
+@pytest.mark.usefixtures("energy")
+async def test_export_price_persists_across_incremental_updates(
+    hass: HomeAssistant, data_start: datetime
+) -> None:
+    """Incremental updates without export keep the last export price and match recompute."""
+    # Arrange: feed-in compensation comes from stat_compensation (no fixed export_price).
+    grid = {
+        **PREFS["energy_sources"][0],
+        "stat_compensation": "sensor.grid_comp",
+        "number_energy_price_export": None,
+    }
+    await set_energy_prefs(
+        hass, {**PREFS, "energy_sources": [grid, *PREFS["energy_sources"][1:]]}
+    )
+    import_hourly(
+        hass,
+        "sensor.grid_comp",
+        data_start,
+        [0.0] + [0.5 * FEED_IN_PRICE] * COUNTED,
+        unit="EUR",
+    )
+    await async_wait_recording_done(hass)
+    entry = make_entry(("pv", PV_DATA))
+    await setup_entry(hass, entry)
+
+    # Act 1: append an hour with solar self-consumption and zero export, then update live.
+    more = data_start + timedelta(hours=HOURS)
+    import_hourly(hass, "sensor.grid_import", more, [1.0], start_sum=COUNTED * 1.0)
+    import_hourly(hass, "sensor.grid_export", more, [0.0], start_sum=COUNTED * 0.5)
+    import_hourly(hass, "sensor.solar", more, [2.0], start_sum=COUNTED * 2.0)
+    import_hourly(
+        hass,
+        "sensor.grid_comp",
+        more,
+        [0.0],
+        unit="EUR",
+        start_sum=COUNTED * 0.5 * FEED_IN_PRICE,
+    )
+    await async_wait_recording_done(hass)
+    await entry.runtime_data.async_refresh()
+    await hass.async_block_till_done(wait_background_tasks=True)
+    await async_wait_recording_done(hass)
+    live_solar_cost = await _total(hass, "household_solar_cost", data_start)
+
+    # Act 2: run a full recompute over the same history.
+    hass.config_entries.async_update_entry(entry, options={"recompute": 1.0})
+    await hass.async_block_till_done(wait_background_tasks=True)
+    await async_wait_recording_done(hass)
+    recomputed_solar_cost = await _total(hass, "household_solar_cost", data_start)
+
+    # Assert: live update valued the 2 kWh self-consumed solar at FEED_IN_PRICE and matches.
+    expected = (COUNTED * 1.5 + 2.0) * FEED_IN_PRICE
+    assert live_solar_cost == pytest.approx(expected)
+    assert recomputed_solar_cost == pytest.approx(expected)
+
+
+@pytest.mark.usefixtures("energy")
+async def test_car_solar_saving_at_zero_saving(
+    hass: HomeAssistant, data_start: datetime
+) -> None:
+    """Break-even charging hours still record the car's saving by solar power."""
+    # Arrange: fuel cost per kWh equals GRID_PRICE (7/20 * fuel_price == 0.30).
+    break_even_fuel = GRID_PRICE * 20 / 7
+    values = {**WALLBOX_DATA["current"], "price": break_even_fuel}
+    entry = make_entry(
+        ("wallbox", {**WALLBOX_DATA, "before": values, "current": values})
+    )
+
+    # Act
+    await setup_entry(hass, entry)
+
+    # Assert: saving is 0, but solar power saved (GRID_PRICE - FEED_IN_PRICE) per solar kWh.
+    expected_solar_saving = COUNTED * 1.0 * SOLAR_SHARE * (GRID_PRICE - FEED_IN_PRICE)
+    assert await _total(hass, "wallbox_saving", data_start) is None
+    assert await _total(hass, "wallbox_solar_saving", data_start) == pytest.approx(
+        expected_solar_saving
+    )
+    alternative = await _total(hass, "wallbox_alternative_cost", data_start)
+    cost = await _total(hass, "device_sensor_wallbox_cost", data_start)
+    assert alternative is not None
+    assert cost is not None
+    assert expected_solar_saving == pytest.approx(alternative - cost)

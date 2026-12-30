@@ -23,17 +23,20 @@ from custom_components.electricity_lens.sources import (
     EnergyInterfaceError,
     EnergySetup,
     GridSource,
+    _hourly_steps,
     async_best_day,
     async_change,
     async_end_of_data,
     async_first_hour,
     async_get_energy_setup,
     async_hourly_changes,
+    async_hourly_ranges,
     async_hourly_values,
     async_listen_energy_updates,
     async_solar_forecast,
     cost_stat,
     parse_preferences,
+    price_per_kwh_factor,
 )
 
 from .conftest import PREFS, import_hourly, import_hourly_mean
@@ -352,3 +355,70 @@ async def test_solar_forecast_adds_up_all_forecasts(hass: HomeAssistant) -> None
         AsyncMock(side_effect=IntegrationNotFound("forecast_solar")),
     ):
         assert await async_solar_forecast(hass, ["a"]) is None
+
+
+async def test_price_units_are_normalized_to_kwh(
+    hass: HomeAssistant, data_start: datetime
+) -> None:
+    """Energy price sensors in EUR/MWh or EUR/Wh convert to EUR/kWh; EUR/l stays."""
+    # Arrange
+    assert price_per_kwh_factor("EUR/MWh") == pytest.approx(0.001)
+    assert price_per_kwh_factor("EUR/Wh") == pytest.approx(1000.0)
+    assert price_per_kwh_factor("EUR/kWh") == 1.0
+    assert price_per_kwh_factor("EUR/l") == 1.0
+    assert price_per_kwh_factor(None) == 1.0
+
+    import_hourly_mean(
+        hass,
+        "sensor.spot_mwh",
+        data_start,
+        [300.0, 250.0],
+        low=200.0,
+        high=400.0,
+        unit="EUR/MWh",
+    )
+    import_hourly_mean(hass, "sensor.oil_price", data_start, [1.20, 1.25], unit="EUR/l")
+    await async_wait_recording_done(hass)
+
+    hass.states.async_set(
+        "input_number.mwh_price", "300", {"unit_of_measurement": "EUR/MWh"}
+    )
+    await async_wait_recording_done(hass)
+
+    # Act
+    start = data_start.timestamp()
+    end = start + 2 * 3600
+    values = await async_hourly_values(
+        hass, ["sensor.spot_mwh", "sensor.oil_price"], start, end
+    )
+    ranges = await async_hourly_ranges(hass, ["sensor.spot_mwh"], start, end)
+    now_start = dt_util.utcnow().timestamp() + 1
+    helper_values = await async_hourly_values(
+        hass, ["input_number.mwh_price"], now_start, now_start + 3600
+    )
+
+    # Assert
+    assert values["sensor.spot_mwh"] == {
+        start: pytest.approx(0.30),
+        start + 3600: pytest.approx(0.25),
+    }
+    assert values["sensor.oil_price"] == {
+        start: pytest.approx(1.20),
+        start + 3600: pytest.approx(1.25),
+    }
+    assert ranges["sensor.spot_mwh"][start] == pytest.approx((0.20, 0.40))
+    assert helper_values["input_number.mwh_price"] == {now_start: pytest.approx(0.30)}
+
+
+def test_hourly_steps_handles_non_finite_and_equal_timestamps() -> None:
+    """Equal timestamps with None and non-finite states do not fail or poison."""
+    moment = datetime(2026, 1, 1, 10, 0, tzinfo=dt_util.UTC)
+    later = moment + timedelta(hours=1)
+    states = [
+        SimpleNamespace(state="unknown", last_changed=moment),
+        SimpleNamespace(state="0.25", last_changed=moment),
+        SimpleNamespace(state="nan", last_changed=later),
+        SimpleNamespace(state="inf", last_changed=later + timedelta(hours=1)),
+    ]
+    start = moment.timestamp()
+    assert _hourly_steps(states, start, start + 3 * 3600) == {start: 0.25}

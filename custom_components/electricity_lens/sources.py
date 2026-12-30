@@ -8,6 +8,7 @@ EnergyInterfaceError instead of producing wrong numbers.
 
 from __future__ import annotations
 
+import math
 from collections.abc import Awaitable, Callable, Iterable, Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -27,10 +28,12 @@ from homeassistant.components.recorder.statistics import (
     statistic_during_period,
     statistics_during_period,
 )
+from homeassistant.const import UnitOfEnergy
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.loader import IntegrationNotFound, async_get_integration
 from homeassistant.util import dt as dt_util, slugify
+from homeassistant.util.unit_conversion import EnergyConverter
 
 from .const import CATEGORIES, DOMAIN
 
@@ -436,6 +439,40 @@ async def async_hourly_changes(
     return _rows_to_series(rows, "change")
 
 
+def price_per_kwh_factor(unit: str | None) -> float:
+    """Return the factor to convert a price per energy unit to a price per kWh.
+
+    Home Assistant allows electricity price sensors in units such as EUR/MWh
+    or EUR/Wh; non-energy units such as EUR/l stay unchanged.
+    """
+    per = (unit or "").partition("/")[2].strip()
+    if per in EnergyConverter.VALID_UNITS and per != UnitOfEnergy.KILO_WATT_HOUR:
+        return EnergyConverter.convert(1.0, UnitOfEnergy.KILO_WATT_HOUR, per)
+    return 1.0
+
+
+def _entity_unit(
+    hass: HomeAssistant,
+    entity_id: str,
+    metadata: Mapping[str, tuple[int, StatisticMetaData]],
+) -> str | None:
+    """Return an entity's unit of measurement from metadata or current state."""
+    if entity_id in metadata and (
+        unit := metadata[entity_id][1]["unit_of_measurement"]
+    ):
+        return unit
+    if (state := hass.states.get(entity_id)) is not None:
+        unit = state.attributes.get("unit_of_measurement")
+        return unit if isinstance(unit, str) else None
+    return None
+
+
+def _scale_series(series: dict[float, float], factor: float) -> dict[float, float]:
+    if factor == 1.0:
+        return series
+    return {hour: value * factor for hour, value in series.items()}
+
+
 async def async_hourly_values(
     hass: HomeAssistant, entity_ids: Iterable[str], start: float, end: float
 ) -> dict[str, dict[float, float]]:
@@ -443,7 +480,8 @@ async def async_hourly_values(
 
     Entities with long-term statistics give their hourly mean. Others, such as
     input_number helpers, give the value at the start of each hour, as far back
-    as the recorder keeps their history.
+    as the recorder keeps their history. Prices per energy unit (such as
+    EUR/MWh) are normalized to per kWh.
     """
     ids = set(entity_ids)
     if not ids:
@@ -469,7 +507,9 @@ async def async_hourly_values(
             None,
             {"mean"},
         )
-        values.update(_rows_to_series(rows, "mean"))
+        for stat_id, series in _rows_to_series(rows, "mean").items():
+            factor = price_per_kwh_factor(_entity_unit(hass, stat_id, metadata))
+            values[stat_id] = _scale_series(series, factor)
     for entity_id in ids - with_mean:
         states = await instance.async_add_executor_job(
             lambda entity_id=entity_id: state_changes_during_period(  # pyright: ignore[reportUnknownArgumentType, reportUnknownLambdaType]
@@ -480,7 +520,10 @@ async def async_hourly_values(
                 no_attributes=True,
             )
         )
-        values[entity_id] = _hourly_steps(states.get(entity_id, []), start, end)
+        factor = price_per_kwh_factor(_entity_unit(hass, entity_id, metadata))
+        values[entity_id] = _scale_series(
+            _hourly_steps(states.get(entity_id, []), start, end), factor
+        )
     return values
 
 
@@ -490,6 +533,7 @@ async def async_hourly_ranges(
     """Return the lowest and highest value per hour of price entities.
 
     Only entities with long-term statistics know them; others are left out.
+    Prices per energy unit (such as EUR/MWh) are normalized to per kWh.
     """
     ids = set(entity_ids)
     if not ids:
@@ -517,13 +561,18 @@ async def async_hourly_ranges(
     )
     lows = _rows_to_series(rows, "min")
     highs = _rows_to_series(rows, "max")
+    factors = {
+        stat_id: price_per_kwh_factor(_entity_unit(hass, stat_id, metadata))
+        for stat_id in with_mean
+    }
     return {
         stat_id: {
-            hour: (low, highs[stat_id][hour])
+            hour: (low * factor, highs[stat_id][hour] * factor)
             for hour, low in values.items()
             if hour in highs.get(stat_id, {})
         }
         for stat_id, values in lows.items()
+        if (factor := factors[stat_id])
     }
 
 
@@ -534,11 +583,12 @@ def _hourly_steps(
     changes: list[tuple[float, float | None]] = []
     for state in states:
         try:
-            value: float | None = float(state.state)
+            parsed = float(state.state)
+            value: float | None = parsed if math.isfinite(parsed) else None
         except ValueError:
             value = None
         changes.append((state.last_changed.timestamp(), value))
-    changes.sort()
+    changes.sort(key=lambda item: item[0])
     result: dict[float, float] = {}
     index = 0
     current: float | None = None

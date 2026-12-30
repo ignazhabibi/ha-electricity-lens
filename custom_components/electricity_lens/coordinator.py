@@ -113,6 +113,7 @@ from .sources import (
     cost_stat,
     device_area,
     household_statistic_id,
+    price_per_kwh_factor,
     statistic_category,
 )
 
@@ -132,9 +133,11 @@ STORAGE_VERSION = 1
 # counted twice after a failed update; 4 the standing charge and the saving by
 # solar power per category; 5 price levels against the normal price instead of
 # thresholds, and the hours of each level; 6 the standing charge by the day
-# instead of by the month. Categories: 5 the battery's part of the PV plant's
-# saving.
-HOUSEHOLD_CALCULATION_VERSION = 7
+# 6 the standing charge by the day instead of by the month; 8 normalized price
+# units, persisted export prices, partial battery discharges, negative prices
+# for "other", and car solar saving at zero saving. Categories: 5 the battery's
+# part of the PV plant's saving.
+HOUSEHOLD_CALCULATION_VERSION = 8
 CATEGORY_CALCULATION_VERSION = 5
 
 type ElectricityLensConfigEntry = ConfigEntry[ElectricityLensCoordinator]
@@ -150,7 +153,7 @@ def _ceil_hour(timestamp: float) -> float:
 
 def next_full_hour() -> float:
     """Return the start of the next full hour, from when new values apply."""
-    return _ceil_hour(time() + 1)
+    return (math.floor(time() / HOUR) + 1) * HOUR
 
 
 # The figures each category keeps besides its saving.
@@ -213,13 +216,20 @@ def _standing_charge(state: HouseholdState, hour: float) -> float:
 
 
 def _number(hass: HomeAssistant, entity_id: str | None) -> float | None:
-    """Return the numeric state of an entity, or None."""
+    """Return the numeric state of an entity, or None.
+
+    Prices per energy unit (such as EUR/MWh) are normalized to per kWh.
+    """
     if entity_id is None or (state := hass.states.get(entity_id)) is None:
         return None
     try:
-        return float(state.state)
+        value = float(state.state)
     except ValueError:
         return None
+    if not math.isfinite(value):
+        return None
+    unit = state.attributes.get("unit_of_measurement")
+    return value * price_per_kwh_factor(unit if isinstance(unit, str) else None)
 
 
 def value_at(
@@ -255,11 +265,14 @@ def _car_hour(
     """
     alternative = 0.0
     saving = -electricity * electricity_price
+    computed = True
     if config.comparison != COMPARISON_NONE:
         saving = 0.0
+        computed = False
         if (ev := value(VALUE_EV_CONSUMPTION, hour)) and (
             combustion := value(VALUE_COMBUSTION_CONSUMPTION, hour)
         ) is not None:
+            computed = True
             saving = wallbox_saving(
                 electricity=electricity,
                 ev_consumption=ev,
@@ -271,7 +284,7 @@ def _car_hour(
             alternative = fuel_cost(distance, combustion, fuel_price)
             add("distance", hour, distance)
             add("alternative_cost", hour, alternative)
-    if saving:
+    if computed:
         add(
             "solar_saving",
             hour,
@@ -520,8 +533,7 @@ class ElectricityLensCoordinator(DataUpdateCoordinator[PaybackData]):
                     until - YEAR,
                     until,
                 )
-                if change is not None:
-                    changes[figure] = change
+                changes[figure] = 0.0 if change is None else change
             self._last_year[subentry_id] = (until, changes)
 
     def _last_year_of(self, subentry_id: str, until: float) -> dict[str, float]:
@@ -832,7 +844,12 @@ class ElectricityLensCoordinator(DataUpdateCoordinator[PaybackData]):
 
         export_prices = {
             source.export_stat: _export_prices(
-                self.hass, source, hours, changes, entity_values
+                self.hass,
+                source,
+                hours,
+                changes,
+                entity_values,
+                last_prices=state.last_prices,
             )
             for source in setup.grids
             if source.export_stat is not None
@@ -1197,7 +1214,12 @@ class ElectricityLensCoordinator(DataUpdateCoordinator[PaybackData]):
         )
         export_prices = {
             grid.export_stat: _export_prices(
-                self.hass, grid, hours, changes, entity_values
+                self.hass,
+                grid,
+                hours,
+                changes,
+                entity_values,
+                last_prices=state.last_prices,
             )
             for grid in setup.grids
             if grid.export_stat is not None
@@ -1584,15 +1606,21 @@ def _export_prices(
     hours: list[float],
     changes: dict[str, dict[float, float]],
     entity_values: dict[str, dict[float, float]],
+    *,
+    last_prices: dict[str, float],
 ) -> list[float | None]:
     """Return the feed-in compensation per kWh for each hour."""
     assert grid.export_stat is not None
     compensation = _compensation_stat(hass, grid)
-    return electricity_prices(
+    key = f"export:{grid.export_stat}"
+    prices = electricity_prices(
         hours,
         entity_prices=entity_values.get(grid.export_price_entity or "", {}),
         costs=changes.get(compensation or "", {}),
         energy=changes.get(grid.export_stat, {}),
         fixed=grid.export_price,
-        last_known=None,
+        last_known=last_prices.get(key),
     )
+    if prices and prices[-1] is not None:
+        last_prices[key] = prices[-1]
+    return prices
