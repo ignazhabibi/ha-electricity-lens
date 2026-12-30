@@ -66,7 +66,6 @@ from .const import (
     CATEGORY_HEAT_PUMP,
     CATEGORY_PV,
     CATEGORY_WALLBOX,
-    COMPARISON_COMBUSTION,
     COMPARISON_NONE,
     DOMAIN,
     ISSUE_ENERGY_INTERFACE,
@@ -219,23 +218,21 @@ def _stale_timelines(config: CategoryConfig, state: CategoryState) -> bool:
     if state.setup_at is not None and state.setup_at != config.setup_at:
         return True
     if config.category == CATEGORY_WALLBOX:
-        recorded = state.comparison
+        if state.comparison is not None and state.comparison != config.comparison:
+            return True
         if (
-            recorded is None
+            state.comparison is None
             and (ev := state.timelines.get(VALUE_EV_CONSUMPTION)) is not None
             and ev.points
         ):
-            recorded = (
-                COMPARISON_NONE if ev.points[0][1] is None else COMPARISON_COMBUSTION
-            )
-        if recorded is not None and recorded != config.comparison:
-            return True
+            expect_none = config.comparison == COMPARISON_NONE
+            if any((value is None) != expect_none for _, value in ev.points):
+                return True
     return (
         config.category == CATEGORY_HEAT_PUMP
         and VALUE_SCOP in config.current
         and (scop := state.timelines.get(VALUE_SCOP)) is not None
-        and bool(scop.points)
-        and scop.points[0][1] is None
+        and any(value is None for _, value in scop.points)
     )
 
 

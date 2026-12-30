@@ -595,6 +595,38 @@ async def test_pre_pr_storage_clears_stale_none_timelines_but_keeps_valid_ones(
         (mid, 1.80),
     ]
 
+    # Arrange 3: pre-PR wallbox that switched combustion -> none -> combustion.
+    multi_entry = make_entry(("wallbox", {**WALLBOX_DATA, "comparison": "combustion"}))
+    multi_id = next(iter(multi_entry.subentries))
+    await coordinator_store(hass, multi_entry).async_save(
+        {
+            "household": {},
+            "categories": {
+                multi_id: {
+                    "fingerprint": "old",
+                    "heating": "gas",
+                    "timelines": {
+                        "ev_consumption": [[0.0, 20.0], [mid, None], [later, 20.0]],
+                        "combustion_consumption": [
+                            [0.0, 7.0],
+                            [mid, None],
+                            [later, 7.0],
+                        ],
+                        "price": [[0.0, 1.80], [mid, None], [later, 1.80]],
+                    },
+                }
+            },
+        }
+    )
+
+    # Act 3: load and compute upgraded multi-switch entry.
+    await setup_entry(hass, multi_entry)
+
+    # Assert 3: intermediate None phase triggers reset and full past is computed.
+    assert multi_entry.runtime_data.states[multi_id].saving == pytest.approx(
+        COUNTED * WALLBOX_PER_HOUR
+    )
+
 
 @pytest.mark.usefixtures("energy")
 async def test_reconfigure_removing_heat_meters_estimates_past_heat(
