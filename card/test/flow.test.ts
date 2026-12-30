@@ -114,3 +114,26 @@ test("consumers that read more than the home never make Other negative", () => {
   const flow = flowOf({ "sensor.grid": 1, "sensor.solar": 0, "sensor.hp": 1.3 })!;
   assert.deepEqual(parts(flow.uses), { heat_pump: 1.3 });
 });
+
+test("a nested category sub-meter is subtracted from its nearest measured parent", () => {
+  const nested: FiguresInfo = {
+    calculating: false,
+    levels: { cheap: null, expensive: null },
+    power: { grid: ["sensor.grid"], solar: [], battery: [] },
+    areas: [
+      area("household", "household", []),
+      area("wallbox", "category", ["sensor.wallbox"], ["sensor.wb_power"]),
+      area("garage", "device", ["sensor.garage"], ["sensor.garage_power"], { top_level: true }),
+      area("wb_device", "device", ["sensor.wallbox"], ["sensor.wb_power"], {
+        top_level: false,
+        included_in: "sensor.garage",
+      }),
+      area("other", "other", []),
+    ],
+  };
+
+  const flow = flowOf({ "sensor.grid": 10, "sensor.garage_power": 8, "sensor.wb_power": 5 }, nested)!;
+
+  assert.equal(flow.home, 10);
+  assert.deepEqual(parts(flow.uses), { wallbox: 5, garage: 3, other: 2 });
+});

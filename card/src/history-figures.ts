@@ -62,7 +62,13 @@ export const lineFiguresOf = (area: FigureArea): LineFigure[] =>
 /** The ways a figure of an area can stack. */
 export function stacksOf(area: FigureArea, figure: BarFigure): Stack[] {
   const stacks: Stack[] = [];
-  if (figure === "energy" && area.statistics.solar?.length) stacks.push("source");
+  const hasEnergySources = Boolean(
+    area.statistics.solar?.length || area.statistics.cheap?.length || area.statistics.expensive?.length
+  );
+  const hasCostSources = Boolean(
+    area.statistics.solar_cost?.length || area.statistics.cheap_cost?.length || area.statistics.expensive_cost?.length
+  );
+  if (figure === "energy" && hasEnergySources) stacks.push("source");
   if (area.kind === "household" && (figure === "energy" || figure === "cost")) {
     stacks.push("consumer");
   }
@@ -78,7 +84,7 @@ export function stacksOf(area: FigureArea, figure: BarFigure): Stack[] {
   }
   stacks.push("none");
   // After "none", which stays the default of a device's costs.
-  if (area.kind === "category" && figure === "cost" && area.statistics.solar_cost?.length) {
+  if (area.kind === "category" && figure === "cost" && hasCostSources) {
     stacks.push("source");
   }
   return stacks;
@@ -117,14 +123,70 @@ export function heatDevices(info: FiguresInfo): FigureArea[] {
   return devices.length > 1 ? devices : [];
 }
 
+/** The device areas whose meters are contained in another shown consumer.
+ *
+ * When a category (such as a wallbox) measures a sub-meter of another shown
+ * consumer (such as a garage), the parent consumer subtracts that sub-meter so
+ * it is not counted twice.
+ */
+export function subtractedDevices(
+  info: FiguresInfo,
+  consumers: FigureArea[]
+): Map<string, FigureArea[]> {
+  const deviceByStat = new Map<string, FigureArea>();
+  const parentOf = new Map<string, string>();
+  for (const area of info.areas) {
+    if (area.kind !== "device") continue;
+    const stat = area.statistics.energy?.[0];
+    if (!stat) continue;
+    deviceByStat.set(stat, area);
+    if (area.included_in) parentOf.set(stat, area.included_in);
+  }
+  const ownerOf = new Map<string, string>();
+  for (const consumer of consumers) {
+    for (const stat of consumer.statistics.energy ?? []) {
+      ownerOf.set(stat, consumer.id);
+    }
+  }
+  const subtracted = new Map<string, FigureArea[]>();
+  for (const [stat, owner] of ownerOf) {
+    const device = deviceByStat.get(stat);
+    if (!device) continue;
+    const seen = new Set<string>([stat]);
+    let parent = parentOf.get(stat);
+    while (parent && !seen.has(parent)) {
+      const parentOwner = ownerOf.get(parent);
+      if (parentOwner && parentOwner !== owner) {
+        const list = subtracted.get(parentOwner) ?? [];
+        list.push(device);
+        subtracted.set(parentOwner, list);
+        break;
+      }
+      seen.add(parent);
+      parent = parentOf.get(parent);
+    }
+  }
+  return subtracted;
+}
+
+/** The statistics of a price level on the bill: the grid's imports by level
+ * (including battery grid-charging), falling back to the household's. */
+function billLevel(
+  grid: FigureArea["statistics"],
+  household: FigureArea["statistics"],
+  key: "cheap" | "cheap_cost" | "expensive" | "expensive_cost"
+): string[] {
+  return grid[key] ?? household[key] ?? [];
+}
+
 /** The electricity bill in its parts: the standing charge and the grid power by
  * price level, what the supplier charges. The feed-in compensation is not set
  * off against it. */
 function billSeries(info: FiguresInfo, household: FigureArea, colors: Palette): BarSeries[] {
   const grid = info.areas.find((item) => item.kind === "grid")?.statistics ?? {};
   const imported = grid.import_cost ?? [];
-  const cheap = household.statistics.cheap_cost ?? [];
-  const expensive = household.statistics.expensive_cost ?? [];
+  const cheap = billLevel(grid, household.statistics, "cheap_cost");
+  const expensive = billLevel(grid, household.statistics, "expensive_cost");
   const series: BarSeries[] = [
     {
       id: "standing_charge",
@@ -163,12 +225,13 @@ export interface BillLine {
 /** The statistics the bill's lines add up, beside those of its bars. */
 export function billStatistics(info: FiguresInfo, household: FigureArea): string[] {
   const grid = info.areas.find((item) => item.kind === "grid")?.statistics ?? {};
-  const own = household.statistics;
   return [
     ...(grid.energy ?? []),
     ...(grid.import_cost ?? []),
     ...(grid.standing_charge ?? []),
-    ...["cheap", "cheap_cost", "expensive", "expensive_cost"].flatMap((key) => own[key] ?? []),
+    ...(["cheap", "cheap_cost", "expensive", "expensive_cost"] as const).flatMap((key) =>
+      billLevel(grid, household.statistics, key)
+    ),
   ];
 }
 
@@ -184,14 +247,15 @@ export function billLines(
 ): { lines: BillLine[]; total: { energy: number; cost: number } } {
   const grid = info.areas.find((item) => item.kind === "grid")?.statistics ?? {};
   const of = (ids: string[] | undefined) => sum(ids ?? []);
-  const own = (key: string) => of(household.statistics[key]);
+  const level = (key: "cheap" | "cheap_cost" | "expensive" | "expensive_cost") =>
+    of(billLevel(grid, household.statistics, key));
   const energy = of(grid.energy);
   const cost = of(grid.import_cost);
   const charge = of(grid.standing_charge);
   const lines: BillLine[] = [];
   const levels = {
-    cheap: { energy: own("cheap"), cost: own("cheap_cost") },
-    expensive: { energy: own("expensive"), cost: own("expensive_cost") },
+    cheap: { energy: level("cheap"), cost: level("cheap_cost") },
+    expensive: { energy: level("expensive"), cost: level("expensive_cost") },
   };
   // Below a cent and a tenth of a kWh, a level reads as nothing.
   const occurs = (level: { energy: number; cost: number }) =>
@@ -221,11 +285,12 @@ export function billLines(
  * total: it pays for power that was not consumed. */
 function costSeries(info: FiguresInfo, area: FigureArea, colors: Palette): BarSeries[] {
   const of = (key: string) => area.statistics[key] ?? [];
+  const solar = of("solar_cost");
   const cheap = of("cheap_cost");
   const expensive = of("expensive_cost");
-  const series: BarSeries[] = [
-    { id: "solar", name: { key: "source.solar" }, color: colors.solar, plus: of("solar_cost"), minus: [] },
-  ];
+  const series: BarSeries[] = solar.length
+    ? [{ id: "solar", name: { key: "source.solar" }, color: colors.solar, plus: solar, minus: [] }]
+    : [];
   if (cheap.length) {
     series.push({ id: "cheap", name: { key: "source.cheap" }, color: colors.cheap, plus: cheap, minus: [] });
   }
@@ -234,7 +299,7 @@ function costSeries(info: FiguresInfo, area: FigureArea, colors: Palette): BarSe
     name: { key: cheap.length || expensive.length ? "source.normal" : "source.grid" },
     color: colors.grid,
     plus: of("cost"),
-    minus: [...of("solar_cost"), ...cheap, ...expensive],
+    minus: [...solar, ...cheap, ...expensive],
     floor: true,
   });
   if (expensive.length) {
@@ -260,9 +325,10 @@ export function barSeries(
   if (stack === "bill" && figure === "cost") return billSeries(info, area, colors);
   if (stack === "source" && figure === "cost") return costSeries(info, area, colors);
   if (stack === "source" && figure === "energy") {
-    const series: BarSeries[] = [
-      { id: "solar", name: { key: "source.solar" }, color: colors.solar, plus: of("solar"), minus: [] },
-    ];
+    const solar = of("solar");
+    const series: BarSeries[] = solar.length
+      ? [{ id: "solar", name: { key: "source.solar" }, color: colors.solar, plus: solar, minus: [] }]
+      : [];
     const levels = ["cheap", "expensive"].filter((level) => of(level).length);
     if (of("cheap").length) {
       series.push({ id: "cheap", name: { key: "source.cheap" }, color: colors.cheap, plus: of("cheap"), minus: [] });
@@ -272,7 +338,7 @@ export function barSeries(
       name: { key: levels.length ? "source.normal" : "source.grid" },
       color: colors.grid,
       plus: of("energy"),
-      minus: [...of("solar"), ...levels.flatMap(of)],
+      minus: [...solar, ...levels.flatMap(of)],
       floor: true,
     });
     if (of("expensive").length) {
@@ -300,22 +366,26 @@ export function barSeries(
     const covered = new Set(
       info.areas.filter((item) => item.kind === "category").flatMap((item) => item.statistics.energy ?? [])
     );
-    return info.areas
-      .filter(
-        (item) =>
-          (item.kind === "category" && (item.statistics.energy?.length ?? 0) > 0) ||
-          (item.kind === "device" &&
-            item.top_level !== false &&
-            !item.statistics.energy?.some((stat) => covered.has(stat))) ||
-          item.kind === "other"
-      )
-      .map((item) => ({
+    const shown = info.areas.filter(
+      (item) =>
+        (item.kind === "category" && (item.statistics.energy?.length ?? 0) > 0) ||
+        (item.kind === "device" &&
+          item.top_level !== false &&
+          !item.statistics.energy?.some((stat) => covered.has(stat))) ||
+        item.kind === "other"
+    );
+    const minusByArea = subtractedDevices(info, shown);
+    return shown.map((item) => {
+      const minus = (minusByArea.get(item.id) ?? []).flatMap((child) => child.statistics[figure] ?? []);
+      return {
         id: item.id,
         name: { text: item.name },
         color: consumers.get(item.id) ?? colors.other,
         plus: item.statistics[figure] ?? [],
-        minus: [],
-      }));
+        minus,
+        ...(minus.length ? { floor: true } : {}),
+      };
+    });
   }
   const color =
     figure === "export"

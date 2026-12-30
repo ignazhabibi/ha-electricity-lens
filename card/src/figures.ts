@@ -48,12 +48,12 @@ const NEEDS: Record<Figure, string[]> = {
   bill: ["import_cost", "standing_charge"],
   grid_price: ["import_cost", "energy"],
   // What a device's grid power cost, without its solar power.
-  device_grid_price: ["cost", "solar_cost", "energy", "solar"],
-  // A price per kWh consumed, so only where solar power is shared out.
-  price: ["cost", "energy", "solar"],
+  device_grid_price: ["cost", "energy"],
+  // A price per kWh consumed.
+  price: ["cost", "energy"],
   solar_share: ["solar", "energy"],
-  cheap_share: ["cheap", "solar", "energy"],
-  expensive_share: ["expensive", "solar", "energy"],
+  cheap_share: ["cheap", "energy"],
+  expensive_share: ["expensive", "energy"],
   cheap_saving: ["cheap_saving"],
   self_consumption: ["self_used", "energy"],
   export: ["export"],
@@ -75,12 +75,13 @@ const NEEDS: Record<Figure, string[]> = {
 const LINE_NEEDS: Partial<Record<Figure, string[]>> = {
   energy: ["solar", "export"],
   cost: ["energy", "solar", "feed_in", "standing_charge"],
+  device_grid_price: ["solar", "solar_cost"],
   saving: ["solar_saving"],
   heat: ["energy"],
   distance: ["energy"],
   // The household compares its share with the share of hours of the level.
-  cheap_share: ["hours", "cheap_hours"],
-  expensive_share: ["hours", "expensive_hours"],
+  cheap_share: ["solar", "hours", "cheap_hours"],
+  expensive_share: ["solar", "hours", "expensive_hours"],
 };
 
 export const FIGURES = Object.keys(NEEDS) as Figure[];
@@ -99,7 +100,9 @@ export function figuresOf(area: FigureArea): Figure[] {
       ? area.forecast === true
       : isInvestment(figure)
         ? area.investment === true
-        : NEEDS[figure].every((key) => area.statistics[key]?.length)
+        : (figure !== "price" || area.kind !== "grid") &&
+          (figure !== "device_grid_price" || (area.kind !== "grid" && area.kind !== "household")) &&
+          NEEDS[figure].every((key) => area.statistics[key]?.length)
   );
 }
 
@@ -172,7 +175,7 @@ export function valueOf(
     }
     case "cost": {
       const cost = sum("cost");
-      if (cost !== null && energy && solar !== null) {
+      if (cost !== null && energy && area.kind !== "grid") {
         return {
           value: cost,
           unit: "money",
@@ -230,11 +233,12 @@ export function valueOf(
     }
     case "device_grid_price": {
       const cost = sum("cost");
-      const solarCost = sum("solar_cost");
-      if (cost === null || solarCost === null || energy === null || solar === null) {
+      const solarCost = sum("solar_cost") ?? 0;
+      const solarEnergy = solar ?? 0;
+      if (cost === null || energy === null) {
         return { value: null, unit: "price" };
       }
-      const grid = energy - solar;
+      const grid = energy - solarEnergy;
       if (grid <= 0) return { value: null, unit: "price" };
       const gridCost = cost - solarCost;
       return {
@@ -280,9 +284,9 @@ export function valueOf(
     case "cheap_share":
     case "expensive_share": {
       const level = sum(figure === "cheap_share" ? "cheap" : "expensive");
-      if (energy === null || solar === null || level === null)
+      if (energy === null || level === null)
         return { value: null, unit: "percent" };
-      const grid = Math.max(energy - solar, 0);
+      const grid = Math.max(energy - (solar ?? 0), 0);
       const percent = share(level, grid);
       const key = figure === "cheap_share" ? "cheap" : "expensive";
       const hours = sum("hours");

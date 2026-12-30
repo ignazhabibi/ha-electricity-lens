@@ -113,6 +113,8 @@ export interface FigureArea {
   investment?: boolean;
   /** For devices: whether it is not part of another device. */
   top_level?: boolean;
+  /** For sub-devices: the energy statistic of the parent device that contains it. */
+  included_in?: string;
   /** For devices and categories: the energy dashboard's sensors of their power right now. */
   power?: string[];
 }

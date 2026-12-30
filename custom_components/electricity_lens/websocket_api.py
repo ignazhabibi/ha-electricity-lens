@@ -80,13 +80,15 @@ async def async_figures(
     # The levels the grid price has had: the start of each one's last hour.
     seen = coordinator.household_state.levels
     levels = [level for level in (LEVEL_CHEAP, LEVEL_EXPENSIVE) if level in seen]
+    has_solar = bool(setup.solar)
 
     def household(area: str, **extra: list[str]) -> dict[str, list[str]]:
         statistics = {
-            "solar": [household_statistic_id(f"{area}_solar")],
             "cost": [household_statistic_id(f"{area}_cost")],
-            "solar_cost": [household_statistic_id(f"{area}_solar_cost")],
         }
+        if has_solar:
+            statistics["solar"] = [household_statistic_id(f"{area}_solar")]
+            statistics["solar_cost"] = [household_statistic_id(f"{area}_solar_cost")]
         for level in levels:
             statistics[level] = [household_statistic_id(f"{area}_{level}")]
             statistics[f"{level}_cost"] = [
@@ -124,7 +126,14 @@ async def async_figures(
             feed_in=[household_statistic_id(GRID_FEED_IN)],
             standing_charge=[household_statistic_id(GRID_STANDING_CHARGE)],
             **(
-                {"cheap_saving": [household_statistic_id(GRID_CHEAP_SAVING)]}
+                {
+                    "cheap_saving": [household_statistic_id(GRID_CHEAP_SAVING)],
+                    **{
+                        key: [household_statistic_id(f"grid_{key}")]
+                        for level in levels
+                        for key in (level, f"{level}_cost")
+                    },
+                }
                 if levels
                 else {}
             ),
@@ -169,16 +178,23 @@ async def async_figures(
                     category,
                     coordinator.config_entry.subentries[subentry_id].title,
                     energy=meters,
-                    solar=[
-                        household_statistic_id(f"{device}_solar") for device in devices
-                    ],
                     cost=[
                         household_statistic_id(f"{device}_cost") for device in devices
                     ],
-                    solar_cost=[
-                        household_statistic_id(f"{device}_solar_cost")
-                        for device in devices
-                    ],
+                    **(
+                        {
+                            "solar": [
+                                household_statistic_id(f"{device}_solar")
+                                for device in devices
+                            ],
+                            "solar_cost": [
+                                household_statistic_id(f"{device}_solar_cost")
+                                for device in devices
+                            ],
+                        }
+                        if has_solar
+                        else {}
+                    ),
                     **{
                         key: [
                             household_statistic_id(f"{device}_{key}")
@@ -198,6 +214,7 @@ async def async_figures(
                         for figure in category_figures(
                             config, reimbursed=coordinator.is_reimbursed(subentry_id)
                         )
+                        if has_solar or figure != "solar_saving"
                     },
                     **(
                         {"heat_meters": list(config.heat_meters)}
@@ -226,6 +243,8 @@ async def async_figures(
         figures = {"heat": [paired_heat[device]]}
         if heat_compared:
             for name in ("saving", "alternative_cost", "solar_saving"):
+                if not has_solar and name == "solar_saving":
+                    continue
                 figures[name] = [
                     category_statistic_id(
                         CATEGORY_HEAT_PUMP, f"{device_area(device)}_{name}"
@@ -243,6 +262,11 @@ async def async_figures(
                 **heat_figures(device.stat),
             ),
             "top_level": device.stat in top_level,
+            **(
+                {"included_in": device.included_in}
+                if device.included_in and device.included_in in parents
+                else {}
+            ),
             "power": [device.power] if device.power else [],
         }
         for device in setup.devices

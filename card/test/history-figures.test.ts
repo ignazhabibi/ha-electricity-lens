@@ -89,6 +89,82 @@ test("each consumer counts once: a category's devices and sub-devices not again"
   assert.equal(series.find((item) => item.id === "other")?.color, colors.other);
 });
 
+test("a category nested inside another device is subtracted from its parent", () => {
+  const wallbox = area("wallbox", "category", { energy: ["sensor.wallbox"], cost: ["wb_cost"] });
+  const wallboxDevice = area(
+    "device_wallbox",
+    "device",
+    { energy: ["sensor.wallbox"], cost: ["wb_cost"] },
+    { top_level: false, included_in: "sensor.garage" }
+  );
+  const garage = area(
+    "device_garage",
+    "device",
+    { energy: ["sensor.garage"], cost: ["garage_cost"] },
+    { top_level: true }
+  );
+  const other = area("other", "other", { energy: ["other"], cost: ["other_cost"] });
+  const info = infoOf([household, grid, wallbox, wallboxDevice, garage, other]);
+
+  const series = barSeries(info, household, "energy", "consumer", colors);
+  const sums = { "sensor.garage": 8, "sensor.wallbox": 5, other: 2 };
+
+  assert.deepEqual(series.map((item) => item.id), ["wallbox", "device_garage", "other"]);
+  assert.equal(valueOf(series.find((item) => item.id === "wallbox")!, sums), 5);
+  assert.equal(valueOf(series.find((item) => item.id === "device_garage")!, sums), 3);
+  assert.equal(totalOf(series, sums), 10);
+});
+
+test("bill prefers grid price levels so battery grid-charging stays cheap", () => {
+  const gridWithLevels = area("grid", "grid", {
+    energy: ["import"],
+    import_cost: ["import_cost"],
+    standing_charge: ["standing_charge"],
+    cheap: ["grid_cheap"],
+    cheap_cost: ["grid_cheap_cost"],
+  });
+  const home = area("household", "household", {
+    cheap: ["household_cheap"],
+    cheap_cost: ["household_cheap_cost"],
+  });
+  const info = infoOf([home, gridWithLevels]);
+  const sums = {
+    import: 6,
+    import_cost: 0.9,
+    grid_cheap: 6,
+    grid_cheap_cost: 0.9,
+    household_cheap: 1,
+    household_cheap_cost: 0.15,
+  };
+  const sumOf = (ids: string[]) => ids.reduce((total, id) => total + (sums[id as keyof typeof sums] ?? 0), 0);
+
+  const series = barSeries(info, home, "cost", "bill", colors);
+  assert.equal(valueOf(series.find((item) => item.id === "cheap")!, sums), 0.9);
+  assert.equal(valueOf(series.find((item) => item.id === "grid")!, sums), 0);
+
+  const bill = billLines(info, home, sumOf);
+  assert.deepEqual(bill.lines, [{ id: "cheap", energy: 6, cost: 0.9 }]);
+  assert.ok(billStatistics(info, home).includes("grid_cheap"));
+  assert.ok(!billStatistics(info, home).includes("household_cheap"));
+});
+
+test("a non-PV household stacks dynamic price levels without a solar series", () => {
+  const noSolarHome = area("household", "household", {
+    energy: ["energy"],
+    cost: ["cost"],
+    cheap: ["cheap"],
+    cheap_cost: ["cheap_cost"],
+  });
+  const noSolarGrid = area("grid", "grid", { import_cost: ["import_cost"] });
+  const info = infoOf([noSolarHome, noSolarGrid]);
+
+  assert.deepEqual(stacksOf(noSolarHome, "energy"), ["source", "consumer", "none"]);
+  const energySeries = barSeries(info, noSolarHome, "energy", "source", colors);
+  const costSeries = barSeries(info, noSolarHome, "cost", "source", colors);
+  assert.deepEqual(energySeries.map((item) => item.id), ["cheap", "grid"]);
+  assert.deepEqual(costSeries.map((item) => item.id), ["cheap", "grid"]);
+});
+
 test("a device's saving includes the part by solar power", () => {
   const device = area("washer", "device", { saving: ["saving"], solar_saving: ["solar_saving"] });
 

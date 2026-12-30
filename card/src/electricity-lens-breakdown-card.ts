@@ -14,7 +14,7 @@ import { PERIODS, type PeriodOption } from "./electricity-lens-figures-card";
 import { checkCollectionKey } from "./energy-date";
 import { sharesProblem, statisticUnit } from "./figures";
 import { entityName } from "./format";
-import { barSeries, type BarSeries } from "./history-figures";
+import { barSeries, subtractedDevices, type BarSeries } from "./history-figures";
 import { hasText, type Localize } from "./localize";
 import { PeriodSumsCard } from "./period-sums-card";
 import { cardStyles } from "./styles";
@@ -46,7 +46,9 @@ export function breakdownSplit(config: BreakdownCardConfig, area: FigureArea | u
   ) {
     return "consumer";
   }
-  return area?.statistics.solar?.length ? "source" : "consumer";
+  return area?.statistics.solar?.length || area?.statistics.cheap?.length || area?.statistics.expensive?.length
+    ? "source"
+    : "consumer";
 }
 
 /** A breakdown's title without one of its own. See CONTEXT.md. */
@@ -177,19 +179,23 @@ export class ElectricityLensBreakdownCard extends PeriodSumsCard {
       for (const series of this._series()) [...series.plus, ...series.minus].forEach((id) => ids.add(id));
       if (this._by === "consumer" && this._info) {
         // Each consumer's energy and its sources, for the line and the split bar.
-        for (const series of this._series()) {
-          const area = this._info.areas.find((item) => item.id === series.id);
-          for (const key of [
-            "energy",
-            "solar",
-            "cheap",
-            "expensive",
-            "cost",
-            "solar_cost",
-            "cheap_cost",
-            "expensive_cost",
-          ]) {
-            (area?.statistics[key] ?? []).forEach((id) => ids.add(id));
+        const shown = this._series()
+          .map((series) => this._info!.areas.find((item) => item.id === series.id))
+          .filter((item): item is FigureArea => item !== undefined);
+        const minusByArea = subtractedDevices(this._info, shown);
+        const keys = [
+          "energy",
+          "solar",
+          "cheap",
+          "expensive",
+          "cost",
+          "solar_cost",
+          "cheap_cost",
+          "expensive_cost",
+        ];
+        for (const area of [...shown, ...[...minusByArea.values()].flat()]) {
+          for (const key of keys) {
+            (area.statistics[key] ?? []).forEach((id) => ids.add(id));
           }
         }
       }
@@ -274,7 +280,16 @@ export class ElectricityLensBreakdownCard extends PeriodSumsCard {
         };
       });
     }
-    const parts = this._series().map((series) => {
+    const seriesList = this._series();
+    const shownAreas =
+      this._by === "consumer" && this._info
+        ? seriesList
+            .map((series) => this._info!.areas.find((item) => item.id === series.id))
+            .filter((item): item is FigureArea => item !== undefined)
+        : [];
+    const minusByArea =
+      this._by === "consumer" && this._info ? subtractedDevices(this._info, shownAreas) : new Map<string, FigureArea[]>();
+    const parts = seriesList.map((series) => {
       const value = this._sum(series.plus) - this._sum(series.minus);
       const compared = this._sum(series.plus, true) - this._sum(series.minus, true);
       // The mix takes the short source names of the energy cards, so the
@@ -296,7 +311,12 @@ export class ElectricityLensBreakdownCard extends PeriodSumsCard {
         const area = this._info.areas.find((item) => item.id === series.id);
         if (area) {
           part.entity = this._entityOf(area.statistics.energy);
-          const of = (key: string) => this._sum(area.statistics[key] ?? []);
+          const children = minusByArea.get(area.id) ?? [];
+          const of = (statKey: string) => {
+            const total = this._sum(area.statistics[statKey] ?? []);
+            const minus = children.reduce((sum, child) => sum + this._sum(child.statistics[statKey] ?? []), 0);
+            return children.length ? Math.max(total - minus, 0) : total;
+          };
           const energy = of("energy");
           const solar = of("solar");
           const cheap = of("cheap");
@@ -310,7 +330,7 @@ export class ElectricityLensBreakdownCard extends PeriodSumsCard {
             expensive: money ? of("expensive_cost") : expensive,
           };
           part.mix = [
-            { source: "solar", color: colors.solar, value: sources.solar },
+            ...(area.statistics.solar?.length ? [{ source: "solar" as const, color: colors.solar, value: sources.solar }] : []),
             { source: "cheap", color: colors.cheap, value: sources.cheap },
             {
               source: "grid",

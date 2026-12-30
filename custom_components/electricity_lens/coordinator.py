@@ -22,9 +22,13 @@ from homeassistant.util import dt as dt_util
 from .calculation import (
     AREA_HOUSEHOLD,
     AREA_OTHER,
+    GRID_CHEAP,
+    GRID_CHEAP_COST,
     GRID_CHEAP_HOURS,
     GRID_CHEAP_SAVING,
     GRID_COST,
+    GRID_EXPENSIVE,
+    GRID_EXPENSIVE_COST,
     GRID_EXPENSIVE_HOURS,
     GRID_FEED_IN,
     GRID_HOURS,
@@ -136,10 +140,11 @@ STORAGE_VERSION = 1
 # 6 the standing charge by the day instead of by the month; 8 normalized price
 # units, persisted export prices, partial battery discharges, negative prices
 # for "other", and car solar saving at zero saving; 9 battery loss origin
-# tracked per source across source switches. Categories: 5 the battery's part
-# of the PV plant's saving; 6 per-hour reimbursement participation and paired
-# heat meter ordering.
-HOUSEHOLD_CALCULATION_VERSION = 9
+# tracked per source across source switches; 10 grid import price levels and
+# nested own-tariff propagation. Categories: 5 the battery's part of the PV
+# plant's saving; 6 per-hour reimbursement participation and paired heat meter
+# ordering.
+HOUSEHOLD_CALCULATION_VERSION = 10
 CATEGORY_CALCULATION_VERSION = 6
 
 type ElectricityLensConfigEntry = ConfigEntry[ElectricityLensCoordinator]
@@ -1244,6 +1249,10 @@ class ElectricityLensCoordinator(DataUpdateCoordinator[PaybackData]):
                 GRID_IMPORT_COST,
                 GRID_FEED_IN,
                 GRID_STANDING_CHARGE,
+                GRID_CHEAP,
+                GRID_CHEAP_COST,
+                GRID_EXPENSIVE,
+                GRID_EXPENSIVE_COST,
                 GRID_CHEAP_SAVING,
                 GRID_HOURS,
                 GRID_CHEAP_HOURS,
@@ -1315,6 +1324,10 @@ class ElectricityLensCoordinator(DataUpdateCoordinator[PaybackData]):
             if grid.export_stat is not None
         }
         top_level = [device_area(stat) for stat in effective_meters(parents, parents)]
+        area_parents = {
+            device_area(stat): device_area(parent) if parent in parents else None
+            for stat, parent in parents.items()
+        }
         owners = self._tariff_owners(setup)
         pv = self._pv_config()
 
@@ -1372,6 +1385,7 @@ class ElectricityLensCoordinator(DataUpdateCoordinator[PaybackData]):
                 ),
                 devices={device_area(stat): change(stat, hour) for stat in parents},
                 top_level=top_level,
+                parents=area_parents,
                 price=price,
                 feed_in=feed_in,
                 export_revenue=sum(
