@@ -66,15 +66,19 @@ export function powerFlow(
 ): Flow | null {
   const power = info.power;
   if (!power?.grid.length) return null;
-  const readings = (entities: string[]) =>
-    entities.map(kwOf).filter((value): value is number => value !== null);
+  const allReadings = (entities: string[]): number[] | null => {
+    const values = entities.map(kwOf);
+    return values.some((value) => value === null) ? null : (values as number[]);
+  };
   const sum = (values: number[]) => values.reduce((total, value) => total + value, 0);
-  const grids = readings(power.grid);
-  if (!grids.length) return null;
+  const grids = allReadings(power.grid);
+  const solars = allReadings(power.solar);
+  const batteries = allReadings(power.battery);
+  if (!grids?.length || solars === null || batteries === null) return null;
   const grid = sum(grids);
   // An inverter may draw a little at night; it is no solar power.
-  const solar = Math.max(sum(readings(power.solar)), 0);
-  const battery = sum(readings(power.battery));
+  const solar = Math.max(sum(solars), 0);
+  const battery = sum(batteries);
   const gridIn = Math.max(grid, 0);
   const exported = Math.max(-grid, 0);
   const batteryOut = Math.max(battery, 0);
@@ -114,12 +118,12 @@ export function powerFlow(
   const measuredOwner = new Map<string, string>();
   const rawKw = new Map<string, number>();
   for (const area of shownConsumers) {
-    const values = readings(area.power ?? []);
-    if (!values.length) continue;
+    const values = allReadings(area.power ?? []);
+    if (!values?.length) continue;
     rawKw.set(area.id, Math.max(sum(values), 0));
     for (const stat of area.statistics.energy ?? []) {
       const dev = deviceByStat.get(stat);
-      if (!dev || readings(dev.power ?? []).length) {
+      if (!dev || allReadings(dev.power ?? [])?.length) {
         measuredOwner.set(stat, area.id);
       }
     }
@@ -127,7 +131,8 @@ export function powerFlow(
   const deduct = new Map<string, number>();
   for (const [stat, owner] of measuredOwner) {
     const dev = deviceByStat.get(stat);
-    const statKw = dev ? Math.max(sum(readings(dev.power ?? [])), 0) : (rawKw.get(owner) ?? 0);
+    const devValues = dev ? allReadings(dev.power ?? []) : null;
+    const statKw = dev ? Math.max(sum(devValues ?? []), 0) : (rawKw.get(owner) ?? 0);
     if (statKw <= 0) continue;
     const seen = new Set<string>([stat]);
     let parent = parentOf.get(stat);

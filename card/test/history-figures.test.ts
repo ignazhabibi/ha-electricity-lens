@@ -67,12 +67,23 @@ test("the bill is the standing charge and the imports, without the feed-in", () 
   assert.ok(!series.some((item) => item.plus.includes("feed_in")));
 });
 
-test("costs by source add up to the costs, and grid power never goes below zero", () => {
+test("costs by source add up to the costs, including negative grid prices", () => {
   const series = barSeries(infoOf([household, grid]), household, "cost", "source", colors);
 
   assert.equal(totalOf(series, { cost: 20, solar_cost: 4, cheap_cost: 3, expensive_cost: 6 }), 20);
-  // Rounded parts may exceed the whole; the remainder shows as nothing.
-  assert.equal(valueOf(series.find((item) => item.id === "grid")!, { cost: 5, solar_cost: 6 }), 0);
+  // Negative electricity prices yield a negative remainder that must not be clipped to 0.
+  assert.equal(valueOf(series.find((item) => item.id === "grid")!, { cost: -1, cheap_cost: -0.2 }), -0.8);
+  assert.equal(totalOf(series, { cost: -1, cheap_cost: -0.2 }), -1);
+  assert.equal(valueOf(series.find((item) => item.id === "grid")!, { cost: 5, solar_cost: 6 }), -1);
+
+  const bill = barSeries(infoOf([household, grid]), household, "cost", "bill", colors);
+  assert.equal(valueOf(bill.find((item) => item.id === "grid")!, { import_cost: -1, cheap_cost: -0.2 }), -0.8);
+  const lines = billLines(
+    infoOf([household, grid]),
+    household,
+    (ids) => ids.reduce((sum, id) => sum + ({ import_cost: -1, cheap_cost: -0.2, cheap: 2 }[id] ?? 0), 0)
+  );
+  assert.equal(lines.lines.find((line) => line.id === "normal")?.cost, -0.8);
 });
 
 test("each consumer counts once: a category's devices and sub-devices not again", () => {
@@ -176,11 +187,29 @@ test("a device's saving includes the part by solar power", () => {
 test("a category stacks by consumer with several meters; its costs by source come last", () => {
   const one = area("wallbox", "category", { energy: ["a"], cost: ["c"], solar_cost: ["s"] });
   const two = area("heat_pump", "category", { energy: ["a", "b"], cost: ["c"], heat: ["h"], heat_meters: ["x"] });
+  const mismatched = area("heat_pump", "category", {
+    energy: ["a", "b"],
+    cost: ["c"],
+    heat: ["h"],
+    saving: ["sv"],
+    heat_meters: ["x", "y", "z"],
+  });
+  const paired = area("heat_pump", "category", {
+    energy: ["a", "b"],
+    cost: ["c"],
+    heat: ["h"],
+    saving: ["sv"],
+    heat_meters: ["x", "y"],
+  });
 
   assert.deepEqual(stacksOf(one, "cost"), ["none", "source"]);
   assert.deepEqual(stacksOf(two, "energy"), ["consumer", "none"]);
-  // One heat meter cannot be taken apart by device.
+  // One heat meter or mismatched counts cannot be taken apart by device.
   assert.deepEqual(stacksOf(two, "heat"), ["none"]);
+  assert.deepEqual(stacksOf(mismatched, "heat"), ["none"]);
+  assert.deepEqual(stacksOf(mismatched, "saving"), ["none"]);
+  assert.deepEqual(stacksOf(paired, "heat"), ["consumer", "none"]);
+  assert.deepEqual(stacksOf(paired, "saving"), ["consumer", "none"]);
   assert.deepEqual(stacksOf(household, "cost"), ["consumer", "source", "bill", "none"]);
 });
 

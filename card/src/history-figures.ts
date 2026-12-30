@@ -73,12 +73,14 @@ export function stacksOf(area: FigureArea, figure: BarFigure): Stack[] {
     stacks.push("consumer");
   }
   if (area.kind === "household" && figure === "cost") stacks.push("source", "bill");
+  const energyCount = area.statistics.energy?.length ?? 0;
+  const pairedHeat = energyCount > 1 && area.statistics.heat_meters?.length === energyCount;
   if (
     area.kind === "category" &&
-    (area.statistics.energy?.length ?? 0) > 1 &&
+    energyCount > 1 &&
     (figure === "energy" ||
       figure === "cost" ||
-      ((figure === "heat" || figure === "saving") && (area.statistics.heat_meters?.length ?? 0) > 1))
+      ((figure === "heat" || figure === "saving") && pairedHeat))
   ) {
     stacks.push("consumer");
   }
@@ -205,7 +207,6 @@ function billSeries(info: FiguresInfo, household: FigureArea, colors: Palette): 
     color: colors.grid,
     plus: imported,
     minus: [...cheap, ...expensive],
-    floor: true,
   });
   if (expensive.length) {
     series.push({ id: "expensive", name: { key: "source.expensive" }, color: colors.expensive, plus: expensive, minus: [] });
@@ -263,7 +264,7 @@ export function billLines(
   if (occurs(levels.cheap) || occurs(levels.expensive)) {
     const normal = {
       energy: Math.max(energy - levels.cheap.energy - levels.expensive.energy, 0),
-      cost: Math.max(cost - levels.cheap.cost - levels.expensive.cost, 0),
+      cost: cost - levels.cheap.cost - levels.expensive.cost,
     };
     for (const [id, level] of [
       ["cheap", levels.cheap],
@@ -300,7 +301,6 @@ function costSeries(info: FiguresInfo, area: FigureArea, colors: Palette): BarSe
     color: colors.grid,
     plus: of("cost"),
     minus: [...solar, ...cheap, ...expensive],
-    floor: true,
   });
   if (expensive.length) {
     series.push({ id: "expensive", name: { key: "source.expensive" }, color: colors.expensive, plus: expensive, minus: [] });
@@ -383,7 +383,7 @@ export function barSeries(
         color: consumers.get(item.id) ?? colors.other,
         plus: item.statistics[figure] ?? [],
         minus,
-        ...(minus.length ? { floor: true } : {}),
+        ...(minus.length && figure !== "cost" ? { floor: true } : {}),
       };
     });
   }

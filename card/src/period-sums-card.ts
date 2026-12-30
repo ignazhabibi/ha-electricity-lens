@@ -70,6 +70,11 @@ export abstract class PeriodSumsCard extends LensCard {
     return true;
   }
 
+  /** Whether the card needs saving categories (sensors) to show anything. */
+  protected _needsCategories(): boolean {
+    return true;
+  }
+
   /** Statistics whose names and units the card shows. */
   protected _described(): string[] {
     return [];
@@ -196,11 +201,12 @@ export abstract class PeriodSumsCard extends LensCard {
   /** What the card says instead of its table, if it has nothing to show yet. */
   protected _waiting(): Key | undefined {
     if (!this.hass) return undefined;
-    const categories = readCategories(this.hass);
-    if (!categories.length) return noCategoriesText(this.hass);
-    if (categories.some((category) => category.calculating) || this._info?.calculating) {
-      return "calculating";
+    if (this._needsCategories()) {
+      const categories = readCategories(this.hass);
+      if (!categories.length) return noCategoriesText(this.hass);
+      if (categories.some((category) => category.calculating)) return "calculating";
     }
+    if (this._info?.calculating) return "calculating";
     if (this._info === null) return "editor_not_loaded";
     if (this._info === undefined) return "loading";
     if (!this._ids().length) return "figures_unavailable";

@@ -255,3 +255,101 @@ test("the compared period forms a paler inner ring", () => {
   const compareGrid = (chart.data as Array<{ id: string; data: number[][] }>).find((s) => s.id === "compare-grid");
   assert.equal(compareGrid?.data[0][3], 0);
 });
+
+test("hourly slots step by exact hours and keep autumn DST hours separate", () => {
+  const from = new Date(2026, 9, 25, 0, 0, 0, 0);
+  const to = new Date(2026, 9, 26, 0, 0, 0, 0);
+  const expectedHours = Math.round((to.getTime() - from.getTime()) / 3_600_000);
+  const slots = slotsOf(range(from, to), "hour");
+
+  assert.equal(slots.length, expectedHours);
+  for (let i = 1; i < slots.length; i += 1) {
+    assert.equal(slots[i] - slots[i - 1], 3_600_000);
+  }
+  const rows = [
+    { start: slots[2], change: 1.5 },
+    { start: slots[3], change: 2.5 },
+  ];
+  const values = valuesPerSlot(rows, slots, "hour");
+  assert.equal(values[2], 1.5);
+  assert.equal(values[3], 2.5);
+});
+
+test("compare mode trims extra compared slots so no undefined x-values appear", () => {
+  const day = 86_400_000;
+  const chart = barChart({
+    slots: [0, day],
+    axis: { min: 0, max: day, language: "en" },
+    labels: ["Feb 1", "Feb 2"],
+    series: [
+      { id: "grid", name: "Grid", color: "#488fc2", values: [2, 3] },
+      { id: "solar", name: "Solar", color: "#ff9800", values: [0, 0] },
+    ],
+    compare: {
+      series: [
+        { id: "grid", name: "Grid", color: "#488fc2", values: [1, 2, 9, 8] },
+        { id: "solar", name: "Solar", color: "#ff9800", values: [0, 0, 5, 5] },
+      ],
+      labels: ["Jan 1", "Jan 2", "Jan 3", "Jan 4"],
+    },
+    unit: "kWh",
+    total: "Total",
+    format: String,
+    tick: String,
+  });
+  const compareGrid = (
+    chart.data as Array<{ id: string; data: Array<{ value: [number, number | null] }> }>
+  ).find((s) => s.id === "compare-grid");
+  assert.ok(compareGrid);
+  assert.equal(compareGrid.data.length, 2);
+  assert.ok(compareGrid.data.every((point) => typeof point.value[0] === "number"));
+  // Solar occurred only on Jan 3-4 beyond Feb's slots, so it stays out of the legend.
+  assert.deepEqual(
+    chart.options.legend.data.map((entry) => entry.id),
+    ["grid"]
+  );
+});
+
+test("chart tooltips escape formatted values, units, and untrusted colors", () => {
+  const originalDocument = globalThis.document;
+  globalThis.document = {
+    createElement: () => ({ innerHTML: "" }),
+  } as unknown as Document;
+  try {
+    const bar = barChart({
+      slots: [0],
+      axis: { min: 0, max: 86_400_000, language: "en" },
+      labels: ["Day 1"],
+      series: [{ id: "grid", name: "<Grid>", color: "#488fc2", values: [5] }],
+      lines: [{ id: "line", name: "Price", color: "#727272", values: [1], format: () => "1 <script>" }],
+      unit: "kWh",
+      total: "Total",
+      format: (v) => `${v} <b>kWh</b>`,
+      tick: String,
+    });
+    const barNode = bar.options.tooltip.formatter([
+      { dataIndex: 0, seriesId: "grid", seriesName: "<Grid>", color: 'red" onclick="x()', value: [0, 5] },
+      { dataIndex: 0, seriesId: "line", seriesName: "Price", color: "#727272", value: [0, 1] },
+    ]) as unknown as { innerHTML: string };
+    assert.ok(!barNode.innerHTML.includes("onclick"));
+    assert.ok(!barNode.innerHTML.includes("<script>"));
+    assert.ok(!barNode.innerHTML.includes("<b>kWh</b>"));
+
+    const ring = shareChart({
+      items: [{ id: "grid", name: "Grid", color: 'red" onclick="x()', value: 5 }],
+      total: "Total",
+      format: (v) => `${v} <img>`,
+      percent: (v) => `${v}% <img>`,
+      centerColor: "#000",
+      labelColor: "#000",
+      hidden: new Set(),
+    });
+    const ringNode = ring.options.tooltip.formatter({ seriesId: "grid", value: [5, 0, 1, 100] }) as unknown as {
+      innerHTML: string;
+    };
+    assert.ok(!ringNode.innerHTML.includes("onclick"));
+    assert.ok(!ringNode.innerHTML.includes("<img>"));
+  } finally {
+    globalThis.document = originalDocument;
+  }
+});

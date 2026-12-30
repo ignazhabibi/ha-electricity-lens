@@ -46,7 +46,10 @@ export const statisticsPeriod = (period: Period): string =>
 
 const slotStart = (time: number, period: Period): number => {
   const date = new Date(time);
-  if (period === "hour") return date.setMinutes(0, 0, 0);
+  if (period === "hour") {
+    const withinHour = (date.getMinutes() * 60 + date.getSeconds()) * 1000 + date.getMilliseconds();
+    return time - withinHour;
+  }
   date.setHours(0, 0, 0, 0);
   if (period === "day") return date.getTime();
   date.setDate(1);
@@ -55,9 +58,9 @@ const slotStart = (time: number, period: Period): number => {
 };
 
 const nextSlot = (time: number, period: Period): number => {
+  if (period === "hour") return time + HOUR;
   const date = new Date(time);
-  if (period === "hour") date.setHours(date.getHours() + 1);
-  else if (period === "day") date.setDate(date.getDate() + 1);
+  if (period === "day") date.setDate(date.getDate() + 1);
   else if (period === "month") date.setMonth(date.getMonth() + 1);
   else date.setFullYear(date.getFullYear() + 1);
   return date.getTime();
