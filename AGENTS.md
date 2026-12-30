@@ -82,6 +82,8 @@ periods too, not only against recent days.
 - `main` is protected. Use short-lived branches and pull requests; never
   commit or merge directly to `main` without an explicitly confirmed emergency
   bypass.
+- Before creating a branch, fetch `origin` and fast-forward local `main` so new
+  branches always start from the current `origin/main`.
 - When a pull request implements an issue, include `Closes #<issue-number>` in
   its body so GitHub closes the issue when the pull request merges.
 - Stage only requested files. Before committing, show the files, summary, and
