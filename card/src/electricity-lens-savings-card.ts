@@ -160,7 +160,14 @@ export class ElectricityLensSavingsCard extends PeriodSumsCard {
       else if (row.name === "savings_feed_in") info.push([t("savings_feed_in"), t("info.savings.feed_in")]);
       else if (row.name === "category.heat_pump") {
         info.push([t(row.name), t("info.savings.heat_pump", { heating: t(`heating.${this._heating}`) })]);
-      } else if (row.name === "category.wallbox") info.push([t(row.name), t("info.savings.wallbox")]);
+      } else if (row.name === "category.wallbox") {
+        const wallbox = this._info?.areas.find((area) => area.id === "wallbox")?.statistics;
+        const key =
+          !wallbox?.alternative_cost?.length && wallbox?.reimbursement?.length
+            ? "info.savings.wallbox_reimbursed"
+            : "info.savings.wallbox";
+        info.push([t(row.name), t(key)]);
+      }
     }
     if (categories.includes("pv") && categories.length > 1) info.push(t("info.savings.note"));
     return info;

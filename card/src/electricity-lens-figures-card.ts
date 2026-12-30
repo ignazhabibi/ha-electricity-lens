@@ -140,6 +140,7 @@ export class ElectricityLensFiguresCard extends LensCard {
   private _loaded?: Loaded;
   private _loading?: string;
   private _unfollow?: () => void;
+  private _followed?: { connection: object; key: string | undefined };
   private _retryTimer?: ReturnType<typeof setTimeout>;
 
   static getStubConfig(): Partial<FiguresCardConfig> {
@@ -176,6 +177,7 @@ export class ElectricityLensFiguresCard extends LensCard {
     super.disconnectedCallback();
     this._unfollow?.();
     this._unfollow = undefined;
+    this._followed = undefined;
     clearTimeout(this._retryTimer);
     this._retryTimer = undefined;
   }
@@ -209,9 +211,19 @@ export class ElectricityLensFiguresCard extends LensCard {
   }
 
   private _follow(): void {
-    if (this._period !== "energy_date" || !this._hasPeriod) return;
-    if (this._unfollow || !this.isConnected || !this.hass?.connection) return;
-    this._unfollow = followEnergyDate(this.hass.connection, this._config?.collection_key, (range) => {
+    const connection = this.hass?.connection;
+    if (this._period !== "energy_date" || !this._hasPeriod || !this.isConnected || !connection) {
+      this._unfollow?.();
+      this._unfollow = undefined;
+      this._followed = undefined;
+      return;
+    }
+    const key = this._config?.collection_key;
+    if (this._unfollow && this._followed?.connection === connection && this._followed?.key === key) return;
+    this._unfollow?.();
+    this._selected = undefined;
+    this._followed = { connection, key };
+    this._unfollow = followEnergyDate(connection, key, (range) => {
       this._selected = range;
     });
   }
@@ -273,11 +285,12 @@ export class ElectricityLensFiguresCard extends LensCard {
       }
     }
     const sorted = [...ids].sort();
+    const sortedStatistics = [...statistics].sort();
     return {
-      key: JSON.stringify([sorted, range.start, range.end, forecast]),
+      key: JSON.stringify([sorted, sortedStatistics, range.start, range.end, forecast]),
       range,
       ids: sorted,
-      statistics: [...statistics].sort(),
+      statistics: sortedStatistics,
       forecast,
     };
   }
@@ -338,7 +351,8 @@ export class ElectricityLensFiguresCard extends LensCard {
   protected willUpdate(changed: PropertyValues): void {
     if (!this.hass) return;
     if (changed.has("hass") || changed.has("_config")) this._follow();
-    if (this._info === undefined) this._info = cachedInfo();
+    const cached = cachedInfo();
+    if (cached !== undefined && cached !== this._info) this._info = cached;
     if (infoStale() && !this._infoLoading) void this._loadInfo();
     else if (this.isConnected && this._info?.calculating && !this._retryTimer && !this._infoLoading) {
       this._retryTimer = setTimeout(() => void this._loadInfo(), RETRY_MS);
@@ -619,24 +633,37 @@ export class ElectricityLensFiguresCard extends LensCard {
       event.preventDefault();
       open();
     };
-    return html`<ha-card
-      lang=${this._language}
-      class=${entity ? "clickable" : ""}
-      role=${entity ? "button" : nothing}
-      tabindex=${entity ? "0" : nothing}
-      @click=${entity ? open : nothing}
-      @keydown=${entity ? key : nothing}
-    >
+    const stat = html`<div class="stat">
+      <div class="value">
+        <span class="number" title=${whole}>${number}</span>${unit ? html`<span class="unit">${unit}</span>` : nothing}
+      </div>
+      ${line ? html`<div class="line" title=${line}>${line}</div>` : nothing}
+    </div>`;
+    if (entity) {
+      return html`<ha-card lang=${this._language}>
+        <div
+          class="body clickable"
+          role="button"
+          tabindex="0"
+          @click=${open}
+          @keydown=${key}
+        >
+          <div class="header ${info.length ? "has-info" : ""}">
+            <h2 class="title" title=${label}>${label}</h2>
+          </div>
+          ${stat}
+        </div>
+        ${info.length
+          ? html`<div class="info-slot">${explanation(this._localize("info_label"), info)}</div>`
+          : nothing}
+      </ha-card>`;
+    }
+    return html`<ha-card lang=${this._language}>
       <div class="header">
         <h2 class="title" title=${label}>${label}</h2>
         ${explanation(this._localize("info_label"), info)}
       </div>
-      <div class="stat">
-        <div class="value">
-          <span class="number" title=${whole}>${number}</span>${unit ? html`<span class="unit">${unit}</span>` : nothing}
-        </div>
-        ${line ? html`<div class="line" title=${line}>${line}</div>` : nothing}
-      </div>
+      ${stat}
     </ha-card>`;
   }
 
@@ -656,7 +683,12 @@ export class ElectricityLensFiguresCard extends LensCard {
         display: block;
       }
       ha-card {
+        position: relative;
         box-sizing: border-box;
+      }
+      .body {
+        height: 100%;
+        border-radius: inherit;
       }
       .clickable {
         cursor: pointer;
@@ -666,10 +698,21 @@ export class ElectricityLensFiguresCard extends LensCard {
         outline-offset: -2px;
       }
       /* The info icon keeps the title's height. */
-      .header button.info {
+      .header button.info,
+      .info-slot button.info {
         width: 24px;
         height: 24px;
-        margin: 0 calc(-1 * var(--ha-space-1, 4px)) 0 0;
+        margin-block: 0;
+        margin-inline: 0 calc(-1 * var(--ha-space-1, 4px));
+      }
+      .header.has-info {
+        padding-inline-end: calc(var(--ha-space-4, 16px) + 28px);
+      }
+      .info-slot {
+        position: absolute;
+        top: var(--ha-space-3, 12px);
+        inset-inline-end: var(--ha-space-4, 16px);
+        display: flex;
       }
       .title {
         font-size: var(--ha-font-size-l, 16px);

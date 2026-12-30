@@ -98,7 +98,8 @@ export class ElectricityLensBalanceCard extends LensCard {
   protected willUpdate(): void {
     // The areas only give the categories the colors of the other cards.
     if (!this.hass) return;
-    if (this._info === undefined) this._info = cachedInfo();
+    const cached = cachedInfo();
+    if (cached !== undefined && cached !== this._info) this._info = cached;
     if (infoStale() && !this._infoLoading) {
       this._infoLoading = true;
       void loadInfo(this.hass).then((info) => {

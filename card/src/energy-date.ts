@@ -33,11 +33,24 @@ export function checkCollectionKey(key: string | undefined): void {
 }
 
 /** The date selection's collection: the one of the card's collection key, else
- * the one of this dashboard (HA keys it by the dashboard path), else the plain one. */
-function findCollection(connection: object, collectionKey?: string): Collection | undefined {
+ * the one of this dashboard (HA keys it by the dashboard path), else the plain one.
+ * On another dashboard, wait briefly for its own collection before falling back
+ * to a stale plain `_energy` left over from HA's Energy dashboard. */
+function findCollection(
+  connection: object,
+  collectionKey: string | undefined,
+  allowDefault: boolean
+): Collection | undefined {
   const path = location.pathname.split("/")[1] ?? "";
   const keys = connection as Record<string, unknown>;
-  for (const key of collectionKey ? [`_${collectionKey}`] : [`_energy_${path}`, "_energy"]) {
+  const candidates = collectionKey
+    ? [`_${collectionKey}`]
+    : path && path !== "energy"
+      ? allowDefault
+        ? [`_energy_${path}`, "_energy"]
+        : [`_energy_${path}`]
+      : ["_energy"];
+  for (const key of candidates) {
     if (isCollection(keys[key])) return keys[key];
   }
   return undefined;
@@ -58,7 +71,7 @@ export function followEnergyDate(
   let timer: number | undefined;
   let tries = 0;
   const attach = () => {
-    const collection = findCollection(connection, collectionKey);
+    const collection = findCollection(connection, collectionKey, tries >= ASSUME_NONE_AFTER);
     if (collection) {
       unsubscribe = collection.subscribe((data) =>
         callback(
@@ -73,8 +86,8 @@ export function followEnergyDate(
       );
       return;
     }
-    tries += 1;
     if (tries === ASSUME_NONE_AFTER) callback(null);
+    tries += 1;
     if (tries < WAIT_TRIES) timer = window.setTimeout(attach, WAIT_MS);
   };
   attach();

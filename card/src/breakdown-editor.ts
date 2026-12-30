@@ -17,8 +17,12 @@ const select = (options: Array<{ value: string; label: string }>) => ({
 const byDevice = (area: FigureArea | undefined): boolean =>
   area?.kind === "household" || (area?.kind === "category" && (area.statistics.energy?.length ?? 0) > 1);
 
-/** Areas that can be split: by source where solar power is shared out, or by device. */
-const splittable = (area: FigureArea): boolean => byDevice(area) || !!area.statistics.solar?.length;
+/** Whether an area splits by source: solar power, or price levels that part grid power. */
+const bySource = (area: FigureArea | undefined): boolean =>
+  !!(area?.statistics.solar?.length || area?.statistics.cheap?.length || area?.statistics.expensive?.length);
+
+/** Areas that can be split: by source or by device. */
+const splittable = (area: FigureArea): boolean => byDevice(area) || bySource(area);
 
 export class ElectricityLensBreakdownCardEditor extends LitElement {
   static properties = {
@@ -89,7 +93,7 @@ export class ElectricityLensBreakdownCardEditor extends LitElement {
       const areas = (this._info?.areas ?? []).filter(splittable);
       const area = areas.find((item) => item.id === data.area);
       const bys = [
-        ...(area?.statistics.solar?.length ? ["source"] : []),
+        ...(bySource(area) ? ["source"] : []),
         ...(byDevice(area) ? ["consumer"] : []),
       ];
       schema.push(
@@ -129,9 +133,13 @@ export class ElectricityLensBreakdownCardEditor extends LitElement {
     } else {
       config.area = (value.area as string) ?? "household";
       const area = this._info?.areas.find((item) => item.id === config.area);
-      const canConsumer = byDevice(area);
-      const canSource = !!area?.statistics.solar?.length;
-      config.by = value.by === "consumer" && canConsumer ? "consumer" : canSource ? "source" : "consumer";
+      if (area) {
+        const canConsumer = byDevice(area);
+        const canSource = bySource(area);
+        config.by = value.by === "consumer" && canConsumer ? "consumer" : canSource ? "source" : "consumer";
+      } else {
+        config.by = value.by === "consumer" ? "consumer" : value.by === "source" ? "source" : this._config.by;
+      }
       if (config.by === "consumer" && value.figure === "cost") config.figure = "cost";
       else config.figure = "energy";
     }

@@ -61,7 +61,7 @@ export function hour12(locale: LocaleSettings | undefined): boolean | undefined 
  * shown smaller, as Home Assistant's energy cards do. Values whose unit
  * comes first, such as "€437", stay whole. */
 export function splitUnit(text: string): [string, string] {
-  const match = /^([-−+]?[\d.,'’\u00a0\u202f ]*\d)[\u00a0\u202f ](.+)$/.exec(text);
+  const match = /^([-−+]?[\d.,'’\u00a0\u202f ]*\d)(?:[\u00a0\u202f ]+|(?=%))(.+)$/.exec(text);
   return match ? [match[1], match[2]] : [text, ""];
 }
 

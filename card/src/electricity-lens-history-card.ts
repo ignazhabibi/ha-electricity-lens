@@ -183,8 +183,10 @@ export class ElectricityLensHistoryCard extends LensCard {
   private _watchingChart = false;
   private _loading?: string;
   private _unfollow?: () => void;
+  private _followed?: { connection: object; key: string | undefined };
   private _retryTimer?: ReturnType<typeof setTimeout>;
   private _chart?: Chart;
+  private _chartState?: { loaded: Loaded; themes: unknown; selectedTheme: unknown; key: string };
 
   static getStubConfig(): Record<string, never> {
     return {};
@@ -216,6 +218,7 @@ export class ElectricityLensHistoryCard extends LensCard {
     super.disconnectedCallback();
     this._unfollow?.();
     this._unfollow = undefined;
+    this._followed = undefined;
     clearTimeout(this._retryTimer);
     this._retryTimer = undefined;
   }
@@ -237,9 +240,20 @@ export class ElectricityLensHistoryCard extends LensCard {
   }
 
   private _follow(): void {
-    if ((this._config.period ?? "energy_date") !== "energy_date") return;
-    if (this._unfollow || !this.isConnected || !this.hass?.connection) return;
-    this._unfollow = followEnergyDate(this.hass.connection, this._config.collection_key, (range, compare) => {
+    const connection = this.hass?.connection;
+    if ((this._config.period ?? "energy_date") !== "energy_date" || !this.isConnected || !connection) {
+      this._unfollow?.();
+      this._unfollow = undefined;
+      this._followed = undefined;
+      return;
+    }
+    const key = this._config.collection_key;
+    if (this._unfollow && this._followed?.connection === connection && this._followed?.key === key) return;
+    this._unfollow?.();
+    this._selected = undefined;
+    this._compare = undefined;
+    this._followed = { connection, key };
+    this._unfollow = followEnergyDate(connection, key, (range, compare) => {
       this._selected = range;
       this._compare = compare;
     });
@@ -443,7 +457,8 @@ export class ElectricityLensHistoryCard extends LensCard {
         this._hasChart = ok;
       });
     }
-    if (this._info === undefined) this._info = cachedInfo();
+    const cached = cachedInfo();
+    if (cached !== undefined && cached !== this._info) this._info = cached;
     if (infoStale() && !this._infoLoading) void this._loadInfo();
     else if (
       !this._savings &&
@@ -463,7 +478,36 @@ export class ElectricityLensHistoryCard extends LensCard {
     ) {
       void this._load(plan);
     }
-    if (changed.has("_loaded")) this._chart = this._buildChart();
+    if (!this._loaded) {
+      this._chart = undefined;
+      this._chartState = undefined;
+      return;
+    }
+    const activePlan = plan && plan.key === this._loaded.key ? plan : this._loaded.plan;
+    const chartKey = JSON.stringify([
+      this._language,
+      this.hass.language,
+      this.hass.locale,
+      this.hass.config.currency,
+      activePlan.bars.map((bar) => [bar.name, bar.series.color]),
+      activePlan.lineFigure?.name,
+      activePlan.lines.map((line) => line.name),
+    ]);
+    if (
+      !this._chartState ||
+      this._chartState.loaded !== this._loaded ||
+      this._chartState.themes !== this.hass.themes ||
+      this._chartState.selectedTheme !== this.hass.selectedTheme ||
+      this._chartState.key !== chartKey
+    ) {
+      this._chart = this._buildChart(activePlan);
+      this._chartState = {
+        loaded: this._loaded,
+        themes: this.hass.themes,
+        selectedTheme: this.hass.selectedTheme,
+        key: chartKey,
+      };
+    }
   }
 
   // Values per slot
@@ -493,10 +537,10 @@ export class ElectricityLensHistoryCard extends LensCard {
     });
   }
 
-  private _lines(): ChartLine[] {
+  private _lines(plan: Plan): ChartLine[] {
     const loaded = this._loaded;
     if (!loaded) return [];
-    const { plan, slots } = loaded;
+    const { slots } = loaded;
     const fmt = this._fmt;
     const colors = palette(this);
     // Prices show in cents where the currency has them.
@@ -550,12 +594,11 @@ export class ElectricityLensHistoryCard extends LensCard {
     return lines;
   }
 
-  private _buildChart(): Chart | undefined {
+  private _buildChart(plan: Plan): Chart | undefined {
     const loaded = this._loaded;
     if (!loaded || loaded.failed) return undefined;
     const t = this._localize;
     const fmt = this._fmt;
-    const { plan } = loaded;
     const series: ChartSeries[] = plan.bars.map(({ series: bar, name }) => ({
       id: bar.id,
       name,
@@ -563,7 +606,7 @@ export class ElectricityLensHistoryCard extends LensCard {
       values: this._barValues(bar),
       inTotal: !bar.negative,
     }));
-    let lines = this._lines();
+    let lines = this._lines(plan);
     // "All years" begins with the first year that has a value.
     const first = plan.fromFirstValue
       ? fromFirstValue([...series, ...lines].map((item) => item.values), loaded.slots.length)
