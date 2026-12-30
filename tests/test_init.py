@@ -1230,3 +1230,49 @@ async def test_unreadable_energy_dashboard_change_only_refreshes(
         await hass.async_block_till_done()
     refresh.assert_awaited_once()
     assert config_entry.runtime_data is coordinator
+
+
+@pytest.mark.usefixtures("energy")
+async def test_saving_per_year_zero_when_no_rows_in_last_year(
+    hass: HomeAssistant,
+) -> None:
+    """A full year without any saving rows reports 0 per year instead of unknown."""
+    entry = make_entry(("pv", PV_DATA), ("wallbox", WALLBOX_DATA))
+    await setup_entry(hass, entry)
+    coordinator: ElectricityLensCoordinator = entry.runtime_data
+    for state in coordinator.states.values():
+        assert state.next_hour is not None
+        state.data_start = state.next_hour - 2 * YEAR
+
+    async def change(
+        _hass: HomeAssistant, statistic_id: str, _start: float, _end: float
+    ) -> float | None:
+        return {"electricity_lens:pv_saving": 1200.0}.get(statistic_id)
+
+    with patch.object(
+        coordinator_module, "async_change", AsyncMock(side_effect=change)
+    ):
+        await coordinator.async_refresh()
+        await hass.async_block_till_done()
+
+    assert float(_state(hass, "sensor.electric_car_saving_per_year").state) == 0.0
+    balance = _state(hass, "sensor.electricity_lens_balance")
+    assert balance.attributes["per_year"] == pytest.approx(1200.0)
+
+
+def test_next_full_hour_boundary() -> None:
+    """In the last second before the hour, next_full_hour returns that hour."""
+    with patch.object(coordinator_module, "time", return_value=3599.5):
+        assert coordinator_module.next_full_hour() == 3600.0
+    with patch.object(coordinator_module, "time", return_value=3600.0):
+        assert coordinator_module.next_full_hour() == 7200.0
+
+
+def test_number_ignores_non_finite_and_normalizes_unit(hass: HomeAssistant) -> None:
+    """Non-finite entity states return None; energy price units normalize to kWh."""
+    hass.states.async_set("sensor.nan_price", "nan")
+    hass.states.async_set("sensor.inf_price", "inf")
+    hass.states.async_set("sensor.mwh_price", "120", {"unit_of_measurement": "EUR/MWh"})
+    assert coordinator_module._number(hass, "sensor.nan_price") is None
+    assert coordinator_module._number(hass, "sensor.inf_price") is None
+    assert coordinator_module._number(hass, "sensor.mwh_price") == pytest.approx(0.12)

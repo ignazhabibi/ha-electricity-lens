@@ -365,27 +365,39 @@ def battery_hour(
     store["solar_cost"] = store.get("solar_cost", 0.0) + flows.solar_in * feed_in
     store["grid"] = store.get("grid", 0.0) + flows.grid_in
     store["grid_cost"] = store.get("grid_cost", 0.0) + flows.grid_in * price
+    held = store["solar"] + store["grid"]
+    if held > 0:
+        store["solar_share"] = store["solar"] / held
     if not flows.discharge:
         return BatteryHour(grid_in=flows.grid_in)
     lowest, highest = BATTERY_EFFICIENCY
+    prior_before = store.get("before", 0.0)
+    from_charges = store["discharged"] - prior_before
     efficiency = (
-        min(max(store["discharged"] / store["charged"], lowest), highest)
+        min(max(from_charges / store["charged"], lowest), highest)
         if store["charged"] > 0
         else highest
     )
-    held = store["solar"] + store["grid"]
     taken = min(flows.discharge / efficiency, held)
     part = taken / held if held > 0 else 0.0
     given: dict[str, float] = {}
     for key in ("solar", "grid", "solar_cost", "grid_cost"):
         given[key] = store[key] * part
         store[key] -= given[key]
-    before = flows.discharge - taken * efficiency
+    extra = max(flows.discharge - taken * efficiency, 0.0)
+    # Only energy discharged beyond all recorded charges came from before the
+    # statistics began; any other shortfall was already paid when an earlier
+    # partial discharge underestimated efficiency, so it keeps that origin.
+    before = min(extra, max(from_charges - store["charged"], 0.0))
+    if before:
+        store["before"] = prior_before + before
+    reclaimed = extra - before
+    solar_share = store.get("solar_share", 1.0)
     house = flows.to_house / flows.discharge
     return BatteryHour(
         grid_in=flows.grid_in,
-        solar=(given["solar"] * efficiency + before) * house,
-        grid=given["grid"] * efficiency * house,
+        solar=(given["solar"] * efficiency + reclaimed * solar_share + before) * house,
+        grid=(given["grid"] * efficiency + reclaimed * (1.0 - solar_share)) * house,
         solar_cost=(given["solar_cost"] + before * feed_in) * house,
         grid_cost=given["grid_cost"] * house,
     )
@@ -687,6 +699,12 @@ def household_hour(
     if level is not None and normal is not None:
         result[GRID_CHEAP_SAVING] = max(grid_import - own_grid, 0.0) * (normal - price)
     for figure, value in remaining.items():
+        if figure == "cost" or figure.endswith("_cost"):
+            energy_key = "energy" if figure == "cost" else figure.removesuffix("_cost")
+            if value < 0 and remaining.get(energy_key, 0.0) >= 0:
+                # Negative electricity price, not a meter surplus: keep the credit.
+                result[f"{AREA_OTHER}_{figure}"] = value
+                continue
         left = value - debts.get(figure, 0.0)
         result[f"{AREA_OTHER}_{figure}"] = max(left, 0.0)
         debts[figure] = max(-left, 0.0)
