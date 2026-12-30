@@ -37,6 +37,7 @@ export abstract class LensCard extends LitElement {
 
   private _changedFor(old: HomeAssistant, hass: HomeAssistant): boolean {
     return (
+      old.connection !== hass.connection ||
       old.locale !== hass.locale ||
       old.language !== hass.language ||
       old.config !== hass.config ||

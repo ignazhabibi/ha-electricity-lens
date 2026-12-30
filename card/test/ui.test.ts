@@ -143,22 +143,41 @@ test("cards re-subscribe when collection_key or period changes", () => {
       },
     });
     const connection = { _energy_a: makeCollection("a"), _energy_b: makeCollection("b") };
+    const connection2 = { _energy_a: makeCollection("a2") };
     const card = new ElectricityLensFiguresCard() as unknown as {
       hass: HomeAssistant;
       isConnected: boolean;
+      _infoLoading: boolean;
       setConfig(config: Record<string, unknown>): void;
-      _follow(): void;
+      shouldUpdate(changed: Map<string, unknown>): boolean;
+      willUpdate(changed: Map<string, unknown>): void;
+      disconnectedCallback(): void;
     };
     Object.defineProperty(card, "isConnected", { value: true, configurable: true });
-    card.hass = baseHass({ connection });
+    card._infoLoading = true;
+    const hass1 = baseHass({ connection });
+    card.hass = hass1;
     card.setConfig({ type: "custom:electricity-lens-figures-card", area: "household", figure: "cost", collection_key: "energy_a" });
-    card._follow();
-    card.setConfig({ type: "custom:electricity-lens-figures-card", area: "household", figure: "cost", collection_key: "energy_b" });
-    card._follow();
-    card.setConfig({ type: "custom:electricity-lens-figures-card", area: "household", figure: "cost", period: "today" });
-    card._follow();
+    assert.equal(card.shouldUpdate(new Map([["hass", undefined], ["_config", undefined]])), true);
+    card.willUpdate(new Map([["hass", undefined], ["_config", undefined]]));
 
-    assert.deepEqual(events, ["sub:a", "unsub:a", "sub:b", "unsub:b"]);
+    // Pure hass.connection replacement (e.g. websocket reconnect) must pass shouldUpdate() and re-subscribe.
+    const hass2 = { ...hass1, connection: connection2 } as unknown as HomeAssistant;
+    card.hass = hass2;
+    assert.equal(card.shouldUpdate(new Map([["hass", hass1]])), true);
+    card.willUpdate(new Map([["hass", hass1]]));
+
+    card.setConfig({ type: "custom:electricity-lens-figures-card", area: "household", figure: "cost", collection_key: "energy_b" });
+    card.hass = hass1;
+    assert.equal(card.shouldUpdate(new Map([["hass", hass2], ["_config", undefined]])), true);
+    card.willUpdate(new Map([["hass", hass2], ["_config", undefined]]));
+
+    card.setConfig({ type: "custom:electricity-lens-figures-card", area: "household", figure: "cost", period: "today" });
+    assert.equal(card.shouldUpdate(new Map([["_config", undefined]])), true);
+    card.willUpdate(new Map([["_config", undefined]]));
+    card.disconnectedCallback();
+
+    assert.deepEqual(events, ["sub:a", "unsub:a", "sub:a2", "unsub:a2", "sub:b", "unsub:b"]);
   } finally {
     Object.defineProperty(globalThis, "location", { configurable: true, value: prevLocation });
     Object.defineProperty(globalThis, "window", { configurable: true, value: prevWindow });
