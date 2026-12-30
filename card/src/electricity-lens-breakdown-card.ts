@@ -391,7 +391,19 @@ export class ElectricityLensBreakdownCard extends PeriodSumsCard {
     const money = this._figure === "cost" && !this._byStatistics;
     const centerColor = palette(this).line;
     const labelColor = getComputedStyle(this).getPropertyValue("--primary-text-color").trim() || "#212121";
-    const key = JSON.stringify([parts, [...this._hidden], money, centerColor, labelColor, this.hass?.locale]);
+    // ECharts keeps a series' first renderItem closure: theme, language, currency,
+    // label, or ring-mode changes need a fresh chart element.
+    const renderKey = JSON.stringify([
+      money,
+      this._compared,
+      centerColor,
+      labelColor,
+      this.hass?.locale,
+      this.hass?.language,
+      this.hass?.config.currency,
+      parts.map((part) => [part.id, part.name, part.color]),
+    ]);
+    const key = JSON.stringify([renderKey, parts, [...this._hidden]]);
     if (this._ringChart?.key !== key) {
       this._ringChart = {
         key,
@@ -418,8 +430,7 @@ export class ElectricityLensBreakdownCard extends PeriodSumsCard {
     };
     return html`<div class="ring">
       ${keyed(
-        // ECharts keeps a series' first drawing: a new kind of ring needs a new chart.
-        `${money}-${this._compared}`,
+        renderKey,
         html`<ha-chart-base
           .hass=${this.hass}
           .data=${chart.data}
@@ -474,7 +485,8 @@ export class ElectricityLensBreakdownCard extends PeriodSumsCard {
     return html`<div class="bars">
       ${shown.map((part) => {
         const width = widthOf(part.value);
-        const mixTotal = part.mix?.reduce((sum, item) => sum + item.value, 0) ?? 0;
+        const positiveMix = part.mix?.filter((item) => item.value > 0);
+        const mixTotal = positiveMix?.reduce((sum, item) => sum + item.value, 0) ?? 0;
         let line = "";
         if (this._figure === "cost" && part.energy !== undefined) {
           line = this._fmt.value(part.energy, "energy");
@@ -513,8 +525,8 @@ export class ElectricityLensBreakdownCard extends PeriodSumsCard {
           ${line ? html`<div class="bar-line">${line}</div>` : nothing}
           <div class="track">
             <div class="fill" style="width: ${width}%; ${split ? "" : `--c: ${part.color}`}">
-              ${split && part.mix && mixTotal > 0
-                ? part.mix.map((item) => html`<span style="width: ${(item.value / mixTotal) * 100}%; --c: ${item.color}"></span>`)
+              ${split && positiveMix && mixTotal > 0
+                ? positiveMix.map((item) => html`<span style="width: ${(item.value / mixTotal) * 100}%; --c: ${item.color}"></span>`)
                 : nothing}
             </div>
           </div>
@@ -546,6 +558,14 @@ export class ElectricityLensBreakdownCard extends PeriodSumsCard {
     const missing = !this._byStatistics && this._info !== undefined && !this._area();
     const display =
       this._config.display ?? (!this._byStatistics && this._by === "consumer" ? "bars" : "ring");
+    const zero = this._value(0);
+    const hasValues =
+      display === "bars"
+        ? parts.some(
+            (part) =>
+              this._value(part.value) !== zero || (part.compare !== undefined && this._value(part.compare) !== zero)
+          )
+        : total > 0;
     // No chip: the ring holds the total in its middle, the bars name each
     // amount, and the date selection or the title says the period.
     let body: TemplateResult;
@@ -554,7 +574,7 @@ export class ElectricityLensBreakdownCard extends PeriodSumsCard {
     else if (this._sums && !this._sums.values) body = html`<p class="summary">${t("figures_failed")}</p>`;
     else if (!this._sums) body = html`<p class="summary">${t("loading")}</p>`;
     else if (this._sharesProblem()) body = html`<p class="summary">${this._sharesProblem()}</p>`;
-    else if (total <= 0) body = html`<p class="summary">${t("history_empty_figure")}</p>`;
+    else if (!hasValues) body = html`<p class="summary">${t("history_empty_figure")}</p>`;
     else body = display === "bars" ? this._bars(parts) : this._ring(this._occurring(parts));
     return html`<ha-card>
       <div class="header">

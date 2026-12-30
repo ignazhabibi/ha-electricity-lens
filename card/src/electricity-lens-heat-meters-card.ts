@@ -26,6 +26,7 @@ export class ElectricityLensHeatMetersCard extends PeriodSumsCard {
     // Its only option belongs to the date selection, for YAML.
     checkCollectionKey(config?.collection_key);
     this._collectionKey = config?.collection_key;
+    this.requestUpdate();
   }
 
   private get _devices() {

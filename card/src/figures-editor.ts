@@ -83,9 +83,9 @@ export class ElectricityLensFiguresCardEditor extends LitElement {
 
   /** A value the new statistic does not have gives way to one it has. */
   private _metadataLoaded(id: string, metadata: StatisticMetadata | undefined): void {
-    this._metadata = { id, value: metadata };
     const config = this._config;
-    if (!config || config.statistic !== id) return;
+    if (this._metadataFor !== id || !config || config.statistic !== id) return;
+    this._metadata = { id, value: metadata };
     const values = this._values(config);
     if (!values.length || values.includes(config.value ?? "change")) return;
     const { secondary, ...rest } = config;
@@ -176,10 +176,11 @@ export class ElectricityLensFiguresCardEditor extends LitElement {
     if (source === "energy") {
       const areaId = (value.area as string | undefined) ?? old.area;
       const area = this._info?.areas.find((item) => item.id === areaId);
-      const figures = area ? figuresOf(area) : [];
-      const figure = figures.includes(value.figure as never)
-        ? (value.figure as FigureConfig["figure"])
-        : figures[0];
+      const figure = area
+        ? figuresOf(area).includes(value.figure as never)
+          ? (value.figure as FigureConfig["figure"])
+          : figuresOf(area)[0]
+        : ((value.figure as FigureConfig["figure"] | undefined) ?? old.figure);
       return { area: areaId, figure, ...(old.secondary === "none" ? { secondary: "none" } : {}) };
     }
     if (source === "statistic") {

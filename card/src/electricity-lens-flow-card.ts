@@ -9,7 +9,7 @@ import { repeat } from "lit/directives/repeat.js";
 import { palette, type Palette } from "./colors";
 import { powerFlow, powerSensors, readKw, type Flow, type FlowPart, type FlowSummary } from "./flow";
 import { formatPower, formatter } from "./format";
-import { cachedInfo, infoStale, loadInfo } from "./info";
+import { RETRY_MS, cachedInfo, infoStale, loadInfo } from "./info";
 import { LensCard } from "./lens-card";
 import { localizer, type Localize } from "./localize";
 import { cardStyles } from "./styles";
@@ -30,6 +30,7 @@ export class ElectricityLensFlowCard extends LensCard {
   private _config?: FlowCardConfig;
   private _info?: FiguresInfo | null;
   private _infoLoading = false;
+  private _retryTimer?: ReturnType<typeof setTimeout>;
   private _palette?: { themes: unknown; selected: unknown; colors: Palette };
 
   static getStubConfig(): Record<string, never> {
@@ -52,6 +53,12 @@ export class ElectricityLensFlowCard extends LensCard {
     return { columns: 12, min_columns: 6 };
   }
 
+  disconnectedCallback(): void {
+    super.disconnectedCallback();
+    clearTimeout(this._retryTimer);
+    this._retryTimer = undefined;
+  }
+
   protected _watched(): string[] {
     return powerSensors(this._info) ?? [];
   }
@@ -60,15 +67,25 @@ export class ElectricityLensFlowCard extends LensCard {
     return localizer(this.hass?.locale?.language ?? this.hass?.language ?? "en");
   }
 
+  private async _loadInfo(): Promise<void> {
+    if (!this.hass || this._infoLoading) return;
+    this._infoLoading = true;
+    this._info = await loadInfo(this.hass);
+    this._infoLoading = false;
+    clearTimeout(this._retryTimer);
+    this._retryTimer = undefined;
+    if (this.isConnected && !this._info) {
+      this._retryTimer = setTimeout(() => void this._loadInfo(), RETRY_MS);
+    }
+  }
+
   protected willUpdate(): void {
     if (!this.hass) return;
-    if (this._info === undefined) this._info = cachedInfo();
-    if (infoStale() && !this._infoLoading) {
-      this._infoLoading = true;
-      void loadInfo(this.hass).then((info) => {
-        this._info = info;
-        this._infoLoading = false;
-      });
+    const cached = cachedInfo();
+    if (cached !== undefined && cached !== this._info) this._info = cached;
+    if (infoStale() && !this._infoLoading) void this._loadInfo();
+    else if (this.isConnected && this._info === null && !this._retryTimer && !this._infoLoading) {
+      this._retryTimer = setTimeout(() => void this._loadInfo(), RETRY_MS);
     }
   }
 

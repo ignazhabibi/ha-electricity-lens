@@ -168,30 +168,6 @@ export function fixedRange(period: FixedPeriod, now = new Date()): Range {
   }
 }
 
-/** A short name of a range: a day, a month, a year, or from–to. */
-export function rangeLabel({ start, end }: Range, language: string): string {
-  const from = new Date(start);
-  const to = new Date(end);
-  const format = (options: Intl.DateTimeFormatOptions, date: Date) =>
-    new Intl.DateTimeFormat(language, options).format(date);
-  const sameDay = from.toDateString() === to.toDateString();
-  if (sameDay) return format({ day: "numeric", month: "short" }, from);
-  const wholeMonths =
-    from.getDate() === 1 && new Date(end + 1).getDate() === 1;
-  if (wholeMonths && from.getMonth() === 0 && to.getMonth() === 11 &&
-      from.getFullYear() === to.getFullYear()) {
-    return format({ year: "numeric" }, from);
-  }
-  if (wholeMonths && from.getMonth() === to.getMonth() &&
-      from.getFullYear() === to.getFullYear()) {
-    return format({ month: "short", year: "numeric" }, from);
-  }
-  return new Intl.DateTimeFormat(language, {
-    day: "numeric",
-    month: "short",
-  }).formatRange(from, to);
-}
-
 /** The mean of one statistic per slot; null where it has no rows. */
 export function meansPerSlot(
   rows: StatisticsResult[string],

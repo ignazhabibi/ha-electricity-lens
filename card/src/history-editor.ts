@@ -134,19 +134,26 @@ export class ElectricityLensHistoryCardEditor extends LitElement {
     if (areaId && areaId !== SAVINGS) {
       config.area = areaId;
       const area = this._info?.areas.find((item) => item.id === areaId);
-      const figures = area ? barFiguresOf(area) : [];
-      const figure = figures.includes(value.figure as BarFigure)
-        ? (value.figure as BarFigure)
-        : figures[0];
-      if (figure) config.figure = figure;
-      const stacks = area && figure ? stacksOf(area, figure) : [];
-      if (stacks.includes(value.stack as never)) config.stack = value.stack as HistoryCardConfig["stack"];
-      const lines = area ? lineFiguresOf(area) : [];
-      if (lines.includes(value.line as never)) config.line = value.line as HistoryCardConfig["line"];
-      const old = new Map((this._config.lines ?? []).map((line) => [line.statistic, line]));
+      if (area) {
+        const figures = barFiguresOf(area);
+        const figure = figures.includes(value.figure as BarFigure)
+          ? (value.figure as BarFigure)
+          : figures[0];
+        if (figure) config.figure = figure;
+        const stacks = figure ? stacksOf(area, figure) : [];
+        if (stacks.includes(value.stack as never)) config.stack = value.stack as HistoryCardConfig["stack"];
+        const lines = lineFiguresOf(area);
+        if (lines.includes(value.line as never)) config.line = value.line as HistoryCardConfig["line"];
+      } else {
+        if (this._config.figure) config.figure = this._config.figure;
+        if (this._config.stack) config.stack = this._config.stack;
+        if (this._config.line) config.line = this._config.line;
+      }
+      const old = new Map((this._config.lines ?? []).map((item) => [item.statistic, item]));
       const ids = Array.isArray(value.lines) ? (value.lines as string[]) : [];
       const chosen: HistoryLine[] = ids.filter(Boolean).map((id) => old.get(id) ?? { statistic: id });
       if (chosen.length) config.lines = chosen;
+      else if (!area && this._config.lines?.length) config.lines = this._config.lines;
     }
     this._config = config;
     this.dispatchEvent(

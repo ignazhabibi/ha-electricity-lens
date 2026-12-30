@@ -167,3 +167,31 @@ test("several heat meters of the heat pump's devices share one card", () => {
   // Without devices of their own, the meters stand as bars instead.
   assert.equal(withoutDevices.filter((card) => card.display === "bars").length, 2);
 });
+
+test("investment tiles stay visible when paid back before annual return exists", () => {
+  const sensors: Sensors = {
+    categories: ["pv"],
+    investments: [{ category: "pv", payback: "sensor.pv_payback", annualReturn: "sensor.pv_return" }],
+    forecasts: [],
+  };
+  const nowCards = cardsOf(viewOf(views(infoOf([area("solar", "solar", { saving: ["s"] })]), sensors), "now"));
+  const payback = nowCards.find((card) => card.figure === "payback");
+  const annual = nowCards.find((card) => card.figure === "annual_return");
+
+  assert.deepEqual(payback?.visibility, [
+    {
+      condition: "or",
+      conditions: [
+        { condition: "numeric_state", entity: "sensor.pv_payback", below: 100 },
+        {
+          condition: "and",
+          conditions: [
+            { condition: "numeric_state", entity: "sensor.pv_payback", above: 99 },
+            { condition: "state", entity: "sensor.pv_return", state: "unknown" },
+          ],
+        },
+      ],
+    },
+  ]);
+  assert.deepEqual(annual?.visibility, [{ condition: "numeric_state", entity: "sensor.pv_return", above: -1 }]);
+});

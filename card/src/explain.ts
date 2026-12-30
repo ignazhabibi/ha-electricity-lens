@@ -33,6 +33,15 @@ function place(button: HTMLElement, popover: HTMLElement): void {
   popover.style.top = `${top}px`;
 }
 
+const scrollClosers = new WeakMap<HTMLElement, () => void>();
+
+function unlistenScroll(popover: HTMLElement): void {
+  const close = scrollClosers.get(popover);
+  if (!close) return;
+  window.removeEventListener("scroll", close, true);
+  scrollClosers.delete(popover);
+}
+
 function show(button: HTMLElement, popover: HTMLElement): void {
   if (isOpen(popover)) return;
   if (popovers) popover.showPopover();
@@ -40,12 +49,15 @@ function show(button: HTMLElement, popover: HTMLElement): void {
   place(button, popover);
   button.setAttribute("aria-expanded", "true");
   // It stays where it was put; scrolling would leave it behind.
+  unlistenScroll(popover);
   const close = () => hide(button, popover);
+  scrollClosers.set(popover, close);
   window.addEventListener("scroll", close, { capture: true, once: true, passive: true });
 }
 
 function hide(button: HTMLElement, popover: HTMLElement): void {
   delete button.dataset.pinned;
+  unlistenScroll(popover);
   if (!isOpen(popover)) return;
   if (popovers) popover.hidePopover();
   else popover.classList.remove("open");
@@ -84,6 +96,7 @@ function onClick(event: Event): void {
 function onToggle(event: Event): void {
   const popover = event.currentTarget as HTMLElement;
   if ((event as ToggleEvent).newState !== "closed") return;
+  unlistenScroll(popover);
   const button = (popover.getRootNode() as ParentNode).querySelector<HTMLElement>("button.info");
   if (!button) return;
   delete button.dataset.pinned;

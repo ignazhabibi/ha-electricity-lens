@@ -140,13 +140,28 @@ export function dashboardViews(info: FiguresInfo, t: Localize, sensors: Sensors 
   const ring = (area: string): Card[] =>
     sources ? [card("electricity-lens-breakdown-card", { area, by: "source", ...wide })] : [];
   // Each investment shows its payback, and once it is paid back its return.
+  // Before the return sensor has a number (the first ~36 days), payback stays visible.
   // Home Assistant shows and hides them by the sensors' states.
   const investmentTiles = sensors.investments.flatMap(({ category, payback, annualReturn }) => [
     card("electricity-lens-figures-card", {
       area: areaOfCategory(category),
       figure: "payback",
       name: t(`category.${category}`),
-      visibility: [{ condition: "numeric_state", entity: payback, below: 100 }],
+      visibility: [
+        {
+          condition: "or",
+          conditions: [
+            { condition: "numeric_state", entity: payback, below: 100 },
+            {
+              condition: "and",
+              conditions: [
+                { condition: "numeric_state", entity: payback, above: 99 },
+                { condition: "state", entity: annualReturn, state: "unknown" },
+              ],
+            },
+          ],
+        },
+      ],
       ...half,
     }),
     card("electricity-lens-figures-card", {

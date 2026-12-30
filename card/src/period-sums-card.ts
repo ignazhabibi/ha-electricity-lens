@@ -50,6 +50,7 @@ export abstract class PeriodSumsCard extends LensCard {
   protected _sums?: Sums;
   private _loading?: string;
   private _unfollow?: () => void;
+  private _followed?: { connection: object; key: string | undefined };
   private _retryTimer?: ReturnType<typeof setTimeout>;
 
   /** The statistics the card adds up. */
@@ -97,6 +98,7 @@ export abstract class PeriodSumsCard extends LensCard {
     super.disconnectedCallback();
     this._unfollow?.();
     this._unfollow = undefined;
+    this._followed = undefined;
     clearTimeout(this._retryTimer);
     this._retryTimer = undefined;
   }
@@ -116,9 +118,20 @@ export abstract class PeriodSumsCard extends LensCard {
   private _compare?: Range;
 
   private _follow(): void {
-    if (this._period() !== "energy_date") return;
-    if (this._unfollow || !this.isConnected || !this.hass?.connection) return;
-    this._unfollow = followEnergyDate(this.hass.connection, this._collectionKey, (range, compare) => {
+    const connection = this.hass?.connection;
+    if (this._period() !== "energy_date" || !this.isConnected || !connection) {
+      this._unfollow?.();
+      this._unfollow = undefined;
+      this._followed = undefined;
+      return;
+    }
+    const key = this._collectionKey;
+    if (this._unfollow && this._followed?.connection === connection && this._followed?.key === key) return;
+    this._unfollow?.();
+    this._selected = undefined;
+    this._compare = undefined;
+    this._followed = { connection, key };
+    this._unfollow = followEnergyDate(connection, key, (range, compare) => {
       this._selected = range;
       this._compare = compare;
     });
@@ -177,7 +190,8 @@ export abstract class PeriodSumsCard extends LensCard {
   protected willUpdate(_changed?: PropertyValues): void {
     if (!this.hass) return;
     this._follow();
-    if (this._info === undefined) this._info = cachedInfo();
+    const cached = cachedInfo();
+    if (cached !== undefined && cached !== this._info) this._info = cached;
     if (infoStale() && !this._infoLoading) void this._loadInfo();
     if (this._needsInfo()) {
       if (this.isConnected && this._info?.calculating && !this._retryTimer && !this._infoLoading) {
