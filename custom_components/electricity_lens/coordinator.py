@@ -135,10 +135,11 @@ STORAGE_VERSION = 1
 # thresholds, and the hours of each level; 6 the standing charge by the day
 # 6 the standing charge by the day instead of by the month; 8 normalized price
 # units, persisted export prices, partial battery discharges, negative prices
-# for "other", and car solar saving at zero saving. Categories: 5 the battery's
-# part of the PV plant's saving; 6 per-hour reimbursement participation and
-# paired heat meter ordering.
-HOUSEHOLD_CALCULATION_VERSION = 8
+# for "other", and car solar saving at zero saving; 9 battery loss origin
+# tracked per source across source switches. Categories: 5 the battery's part
+# of the PV plant's saving; 6 per-hour reimbursement participation and paired
+# heat meter ordering.
+HOUSEHOLD_CALCULATION_VERSION = 9
 CATEGORY_CALCULATION_VERSION = 6
 
 type ElectricityLensConfigEntry = ConfigEntry[ElectricityLensCoordinator]

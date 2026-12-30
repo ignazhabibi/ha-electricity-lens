@@ -366,8 +366,6 @@ def battery_hour(
     store["grid"] = store.get("grid", 0.0) + flows.grid_in
     store["grid_cost"] = store.get("grid_cost", 0.0) + flows.grid_in * price
     held = store["solar"] + store["grid"]
-    if held > 0:
-        store["solar_share"] = store["solar"] / held
     if not flows.discharge:
         return BatteryHour(grid_in=flows.grid_in)
     lowest, highest = BATTERY_EFFICIENCY
@@ -386,18 +384,35 @@ def battery_hour(
         store[key] -= given[key]
     extra = max(flows.discharge - taken * efficiency, 0.0)
     # Only energy discharged beyond all recorded charges came from before the
-    # statistics began; any other shortfall was already paid when an earlier
-    # partial discharge underestimated efficiency, so it keeps that origin.
+    # statistics began; any other shortfall was already written off as loss when
+    # an earlier partial discharge underestimated efficiency, so it reclaims
+    # from those earlier losses by their original source.
     before = min(extra, max(from_charges - store["charged"], 0.0))
     if before:
         store["before"] = prior_before + before
     reclaimed = extra - before
-    solar_share = store.get("solar_share", 1.0)
+    reclaimed_solar = 0.0
+    reclaimed_grid = 0.0
+    if reclaimed > 0:
+        loss_solar = store.get("loss_solar", 0.0)
+        loss_grid = store.get("loss_grid", 0.0)
+        prior_lost = loss_solar + loss_grid
+        share = loss_solar / prior_lost if prior_lost > 0 else 1.0
+        reclaimed_solar = reclaimed * share
+        reclaimed_grid = reclaimed - reclaimed_solar
+        store["loss_solar"] = max(loss_solar - reclaimed_solar, 0.0)
+        store["loss_grid"] = max(loss_grid - reclaimed_grid, 0.0)
+    store["loss_solar"] = store.get("loss_solar", 0.0) + given["solar"] * (
+        1.0 - efficiency
+    )
+    store["loss_grid"] = store.get("loss_grid", 0.0) + given["grid"] * (
+        1.0 - efficiency
+    )
     house = flows.to_house / flows.discharge
     return BatteryHour(
         grid_in=flows.grid_in,
-        solar=(given["solar"] * efficiency + reclaimed * solar_share + before) * house,
-        grid=(given["grid"] * efficiency + reclaimed * (1.0 - solar_share)) * house,
+        solar=(given["solar"] * efficiency + reclaimed_solar + before) * house,
+        grid=(given["grid"] * efficiency + reclaimed_grid) * house,
         solar_cost=(given["solar_cost"] + before * feed_in) * house,
         grid_cost=given["grid_cost"] * house,
     )

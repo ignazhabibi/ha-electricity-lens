@@ -511,6 +511,55 @@ def test_battery_hour_partial_discharge_keeps_origin() -> None:
     assert part_a.solar_cost + part_b.solar_cost == pytest.approx(0.32)
 
 
+def test_battery_hour_reclaimed_keeps_origin_across_source_changes() -> None:
+    """Reclaimed shortfall keeps the origin of the earlier partial discharge."""
+    # Arrange & Act 1: Grid 10 -> Dis 7 -> Solar 10 -> Dis 10.
+    store: dict[str, float] = {}
+    battery_hour(store, BatteryFlows(grid_in=10.0), price=0.30, feed_in=0.08)
+    first = battery_hour(store, BatteryFlows(to_house=7.0), price=0.30, feed_in=0.08)
+    battery_hour(store, BatteryFlows(solar_in=10.0), price=0.30, feed_in=0.08)
+    second = battery_hour(store, BatteryFlows(to_house=10.0), price=0.30, feed_in=0.08)
+
+    # Assert 1: 8.5 kWh from the solar charge plus 1.5 kWh reclaimed grid power.
+    assert first.grid == pytest.approx(7.0)
+    assert first.solar == pytest.approx(0.0)
+    assert second.solar == pytest.approx(8.5)
+    assert second.grid == pytest.approx(1.5)
+    assert first.grid_cost + second.grid_cost == pytest.approx(3.0)
+    assert first.solar_cost + second.solar_cost == pytest.approx(0.80)
+
+    # Act & Assert 2: a further 2 kWh discharge reclaims 50/50 from equal losses.
+    third = battery_hour(store, BatteryFlows(to_house=2.0), price=0.30, feed_in=0.08)
+    assert third.solar == pytest.approx(1.0)
+    assert third.grid == pytest.approx(1.0)
+
+    # Arrange & Act 3: reverse order (Solar 10 -> Dis 7 -> Grid 10 -> Dis 10).
+    rev: dict[str, float] = {}
+    battery_hour(rev, BatteryFlows(solar_in=10.0), price=0.30, feed_in=0.08)
+    battery_hour(rev, BatteryFlows(to_house=7.0), price=0.30, feed_in=0.08)
+    battery_hour(rev, BatteryFlows(grid_in=10.0), price=0.30, feed_in=0.08)
+    rev_second = battery_hour(
+        rev, BatteryFlows(to_house=10.0), price=0.30, feed_in=0.08
+    )
+
+    # Assert 3: 8.5 kWh from the grid charge plus 1.5 kWh reclaimed solar power.
+    assert rev_second.grid == pytest.approx(8.5)
+    assert rev_second.solar == pytest.approx(1.5)
+
+    # Arrange & Act 4: discharging beyond total charged splits reclaimed vs before.
+    overflow: dict[str, float] = {}
+    battery_hour(overflow, BatteryFlows(grid_in=10.0), price=0.30, feed_in=0.08)
+    battery_hour(overflow, BatteryFlows(to_house=7.0), price=0.30, feed_in=0.08)
+    beyond = battery_hour(
+        overflow, BatteryFlows(to_house=5.0), price=0.30, feed_in=0.08
+    )
+
+    # Assert 4: 3 kWh reclaimed grid power, 2 kWh pre-existing solar power.
+    assert beyond.grid == pytest.approx(3.0)
+    assert beyond.solar == pytest.approx(2.0)
+    assert beyond.solar_cost == pytest.approx(2.0 * 0.08)
+
+
 def test_household_hour_negative_price_keeps_other_credit() -> None:
     """Negative electricity prices credit "other" directly without creating debts."""
     debts: dict[str, float] = {}
