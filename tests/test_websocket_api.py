@@ -122,6 +122,10 @@ async def test_figures_levels(
     assert areas["grid"]["statistics"]["cheap_saving"] == [
         "electricity_lens:grid_cheap_saving"
     ]
+    assert areas["grid"]["statistics"]["cheap"] == ["electricity_lens:grid_cheap"]
+    assert areas["grid"]["statistics"]["cheap_cost"] == [
+        "electricity_lens:grid_cheap_cost"
+    ]
     assert areas["heat_pump"]["statistics"]["cheap_cost"] == [
         "electricity_lens:device_sensor_heat_pump_cheap_cost"
     ]
@@ -356,3 +360,52 @@ async def test_figures_missing_meter_after_reset_does_not_freeze_dashboard(
     wallbox = hass.states.get("sensor.electric_car_saving")
     assert wallbox is not None
     assert wallbox.attributes["calculating"] is False
+
+
+@pytest.mark.usefixtures("energy")
+async def test_figures_without_solar_omits_solar_statistics(
+    hass: HomeAssistant, hass_ws_client: WebSocketGenerator
+) -> None:
+    """Households without solar do not advertise solar or solar_saving statistics."""
+    await set_energy_prefs(
+        hass, {**PREFS, "energy_sources": PREFS["energy_sources"][:1]}
+    )
+    await setup_entry(hass, make_entry(("heat_pump", HEAT_PUMP_DATA)))
+
+    response = await _figures(hass, hass_ws_client)
+
+    areas = {area["id"]: area for area in response["result"]["areas"]}
+    assert "solar" not in areas
+    for area_id in ("household", "heat_pump", "device_sensor_washer", "other"):
+        stats = areas[area_id]["statistics"]
+        assert "solar" not in stats
+        assert "solar_cost" not in stats
+        assert "solar_saving" not in stats
+
+
+@pytest.mark.usefixtures("energy")
+async def test_figures_exposes_included_in_for_nested_devices(
+    hass: HomeAssistant, hass_ws_client: WebSocketGenerator
+) -> None:
+    """Sub-devices expose their included_in parent meter so cards avoid double counting."""
+    await set_energy_prefs(
+        hass,
+        {
+            **PREFS,
+            "device_consumption": [
+                {"stat_consumption": "sensor.washer", "name": "Garage"},
+                {
+                    "stat_consumption": "sensor.wallbox",
+                    "name": "Wallbox",
+                    "included_in_stat": "sensor.washer",
+                },
+            ],
+        },
+    )
+    await setup_entry(hass, make_entry(("wallbox", WALLBOX_DATA)))
+
+    response = await _figures(hass, hass_ws_client)
+
+    areas = {area["id"]: area for area in response["result"]["areas"]}
+    assert areas["device_sensor_wallbox"]["included_in"] == "sensor.washer"
+    assert "included_in" not in areas["device_sensor_washer"]

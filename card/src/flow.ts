@@ -5,7 +5,7 @@
 
 import { consumerColors, type Palette } from "./colors";
 import type { Key } from "./localize";
-import type { FiguresInfo, HassEntityState } from "./types";
+import type { FigureArea, FiguresInfo, HassEntityState } from "./types";
 
 /** Below this a part shows as nothing, in kW: sensors are seldom exact to 10 W. */
 export const MIN_KW = 0.01;
@@ -89,32 +89,71 @@ export function powerFlow(
   ];
 
   // The consumers as in the consumption by device: the categories, the
-  // devices outside them, and the rest as "Other".
+  // devices outside them, and the rest as "Other". Sub-meters shown in their
+  // own category are subtracted from their nearest measured parent device.
   const consumers = consumerColors(info, colors);
+  const deviceByStat = new Map<string, FigureArea>();
+  const parentOf = new Map<string, string>();
+  for (const area of info.areas) {
+    if (area.kind !== "device") continue;
+    const stat = area.statistics.energy?.[0];
+    if (!stat) continue;
+    deviceByStat.set(stat, area);
+    if (area.included_in) parentOf.set(stat, area.included_in);
+  }
   const covered = new Set(
     info.areas.filter((area) => area.kind === "category").flatMap((area) => area.statistics.energy ?? [])
   );
-  const measured: FlowPart[] = info.areas
-    .filter(
-      (area) =>
-        area.kind === "category" ||
-        (area.kind === "device" &&
-          area.top_level !== false &&
-          !area.statistics.energy?.some((stat) => covered.has(stat)))
-    )
-    .flatMap((area) => {
-      const values = readings(area.power ?? []);
-      if (!values.length) return [];
-      return [
-        {
-          id: area.id,
-          name: { text: area.name },
-          color: consumers.get(area.id) ?? colors.other,
-          kw: Math.max(sum(values), 0),
-          entity: single(area.power ?? []),
-        },
-      ];
-    });
+  const shownConsumers = info.areas.filter(
+    (area) =>
+      area.kind === "category" ||
+      (area.kind === "device" &&
+        area.top_level !== false &&
+        !area.statistics.energy?.some((stat) => covered.has(stat)))
+  );
+  const measuredOwner = new Map<string, string>();
+  const rawKw = new Map<string, number>();
+  for (const area of shownConsumers) {
+    const values = readings(area.power ?? []);
+    if (!values.length) continue;
+    rawKw.set(area.id, Math.max(sum(values), 0));
+    for (const stat of area.statistics.energy ?? []) {
+      const dev = deviceByStat.get(stat);
+      if (!dev || readings(dev.power ?? []).length) {
+        measuredOwner.set(stat, area.id);
+      }
+    }
+  }
+  const deduct = new Map<string, number>();
+  for (const [stat, owner] of measuredOwner) {
+    const dev = deviceByStat.get(stat);
+    const statKw = dev ? Math.max(sum(readings(dev.power ?? [])), 0) : (rawKw.get(owner) ?? 0);
+    if (statKw <= 0) continue;
+    const seen = new Set<string>([stat]);
+    let parent = parentOf.get(stat);
+    while (parent && !seen.has(parent)) {
+      const parentOwner = measuredOwner.get(parent);
+      if (parentOwner && parentOwner !== owner) {
+        deduct.set(parentOwner, (deduct.get(parentOwner) ?? 0) + statKw);
+        break;
+      }
+      seen.add(parent);
+      parent = parentOf.get(parent);
+    }
+  }
+  const measured: FlowPart[] = shownConsumers.flatMap((area) => {
+    const base = rawKw.get(area.id);
+    if (base === undefined) return [];
+    return [
+      {
+        id: area.id,
+        name: { text: area.name },
+        color: consumers.get(area.id) ?? colors.other,
+        kw: Math.max(base - (deduct.get(area.id) ?? 0), 0),
+        entity: single(area.power ?? []),
+      },
+    ];
+  });
   const other = info.areas.find((area) => area.kind === "other");
   const uses: FlowPart[] = [
     ...measured,

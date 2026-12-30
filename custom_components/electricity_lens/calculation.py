@@ -532,6 +532,10 @@ GRID_COST = "grid_cost"
 GRID_IMPORT_COST = "grid_import_cost"
 GRID_FEED_IN = "grid_feed_in"
 GRID_STANDING_CHARGE = "grid_standing_charge"
+GRID_CHEAP = "grid_cheap"
+GRID_CHEAP_COST = "grid_cheap_cost"
+GRID_EXPENSIVE = "grid_expensive"
+GRID_EXPENSIVE_COST = "grid_expensive_cost"
 GRID_CHEAP_SAVING = "grid_cheap_saving"
 GRID_HOURS = "grid_hours"
 GRID_CHEAP_HOURS = "grid_cheap_hours"
@@ -596,6 +600,74 @@ def _mix(
     )
 
 
+def _device_ancestors(
+    stat: str,
+    devices: Mapping[str, float],
+    top: set[str],
+    parents: Mapping[str, str | None] | None,
+) -> list[str]:
+    """Return a device's ancestors that are also in devices, nearest first."""
+    if not parents or stat in top:
+        return []
+    chain: list[str] = []
+    seen = {stat}
+    node = parents.get(stat)
+    while node is not None and node not in seen and node in devices:
+        chain.append(node)
+        seen.add(node)
+        node = parents.get(node)
+    return chain
+
+
+def _apply_own_tariffs(
+    *,
+    devices: Mapping[str, float],
+    top: set[str],
+    parents: Mapping[str, str | None] | None,
+    tariffs: Mapping[str, float],
+    device_figures: dict[str, dict[str, float]],
+    household: dict[str, float],
+    result: dict[str, float],
+    grid_share: float,
+    price: float,
+    level: str | None,
+) -> float:
+    """Apply own-tariff cost gaps and level exclusions; return own-tariff grid kWh."""
+    own_grid = 0.0
+    for stat, energy in devices.items():
+        if (tariff := tariffs.get(stat)) is None:
+            continue
+        ancestors = _device_ancestors(stat, devices, top, parents)
+        if stat not in top and not ancestors:
+            continue
+        ancestor_tariff = next(
+            (tariffs[anc] for anc in ancestors if anc in tariffs), None
+        )
+        base_price = price if ancestor_tariff is None else ancestor_tariff
+        grid_part = energy * grid_share
+        gap = grid_part * (tariff - base_price)
+        household["cost"] += gap
+        for anc in ancestors:
+            device_figures[anc]["cost"] += gap
+            result[f"{anc}_cost"] = device_figures[anc]["cost"]
+        if ancestor_tariff is not None:
+            continue
+        own_grid += grid_part
+        if level is None:
+            continue
+        removed = min(household[level], grid_part)
+        household[level] -= removed
+        household[f"{level}_cost"] -= removed * price
+        for anc in ancestors:
+            if level in device_figures[anc]:
+                anc_removed = min(device_figures[anc][level], grid_part)
+                device_figures[anc][level] -= anc_removed
+                device_figures[anc][f"{level}_cost"] -= anc_removed * price
+                result[f"{anc}_{level}"] = device_figures[anc][level]
+                result[f"{anc}_{level}_cost"] = device_figures[anc][f"{level}_cost"]
+    return own_grid
+
+
 def household_hour(
     *,
     grid_import: float,
@@ -615,6 +687,7 @@ def household_hour(
     normal: float | None,
     debts: dict[str, float],
     battery: BatteryHour | None = None,
+    parents: Mapping[str, str | None] | None = None,
 ) -> dict[str, float]:
     """Return consumption, mix, and costs of one hour, keyed by area and figure.
 
@@ -681,38 +754,42 @@ def household_hour(
         return figures
 
     household = add(AREA_HOUSEHOLD, consumption, price, level) | {"energy": consumption}
-    remaining = dict(household)
     top = set(top_level)
-    own_grid = 0.0
+    device_figures: dict[str, dict[str, float]] = {}
     for stat, energy in devices.items():
         tariff = tariffs.get(stat)
-        figures = add(
+        device_figures[stat] = add(
             stat,
             energy,
             price if tariff is None else tariff,
             level if tariff is None else None,
         )
+
+    own_grid = _apply_own_tariffs(
+        devices=devices,
+        top=top,
+        parents=parents,
+        tariffs=tariffs,
+        device_figures=device_figures,
+        household=household,
+        result=result,
+        grid_share=1 - share - stored_share,
+        price=price,
+        level=level,
+    )
+
+    remaining = dict(household)
+    for stat, energy in devices.items():
         if stat not in top:
             continue
-        if tariff is not None:
-            grid_part = energy * (1 - share - stored_share)
-            own_grid += grid_part
-            # An own tariff changes what the household costs, not what it used,
-            gap = grid_part * (tariff - price)
-            household["cost"] += gap
-            remaining["cost"] += gap
-            # and its grid power is not part of the levels of the household's.
-            if level is not None:
-                for figure, value in (
-                    (level, grid_part),
-                    (f"{level}_cost", grid_part * price),
-                ):
-                    household[figure] = max(household[figure] - value, 0.0)
-                    remaining[figure] -= value
-        for figure, value in (figures | {"energy": energy}).items():
+        for figure, value in (device_figures[stat] | {"energy": energy}).items():
             remaining[figure] -= value
-    if level is not None and normal is not None:
-        result[GRID_CHEAP_SAVING] = max(grid_import - own_grid, 0.0) * (normal - price)
+    if level is not None:
+        grid_tariff_import = max(grid_import - own_grid, 0.0)
+        result[f"grid_{level}"] = grid_tariff_import
+        result[f"grid_{level}_cost"] = grid_tariff_import * price
+        if normal is not None:
+            result[GRID_CHEAP_SAVING] = grid_tariff_import * (normal - price)
     for figure, value in remaining.items():
         if figure == "cost" or figure.endswith("_cost"):
             energy_key = "energy" if figure == "cost" else figure.removesuffix("_cost")

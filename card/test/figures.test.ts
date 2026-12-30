@@ -105,6 +105,21 @@ test("shares are parts of their whole and unknown without one", () => {
   assert.equal(cheap.line?.values.whole.value, 150);
 });
 
+test("non-PV areas omit solar_share and solar lines while keeping price and tariff shares", () => {
+  const home = area("household", ["energy", "cost", "cheap"]);
+  const car = area("category", ["energy", "cost"]);
+
+  assert.ok(!figuresOf(home).includes("solar_share"));
+  assert.ok(figuresOf(home).includes("price"));
+  assert.ok(figuresOf(home).includes("cheap_share"));
+  assert.ok(figuresOf(car).includes("device_grid_price"));
+  assert.equal(value("energy", home, { energy: 100 }).line, undefined);
+  assert.equal(value("energy", car, { energy: 50 }).line, undefined);
+  assert.equal(value("cost", home, { cost: 30, energy: 100 }).line?.key, "line_average_price");
+  assert.equal(value("device_grid_price", car, { cost: 15, energy: 50 }).value, 0.3);
+  assert.equal(value("cheap_share", home, { energy: 100, cheap: 40 }).value, 40);
+});
+
 test("heat figures divide by electricity and by heat", () => {
   const of = area("category", ["heat", "energy", "cost"]);
   assert.equal(value("scop", of, { heat: 300, energy: 100 }).value, 3);

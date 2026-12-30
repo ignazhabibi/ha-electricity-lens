@@ -603,6 +603,81 @@ def test_household_hour_negative_price_keeps_other_credit() -> None:
     assert positive["other_cost"] == pytest.approx(0.30)
 
 
+def test_household_hour_nested_own_tariff_adjusts_parent_and_household() -> None:
+    """A sub-device's own tariff updates its parent device and household costs."""
+    # Arrange: garage (8 kWh) contains wallbox (5 kWh) with own tariff 0.20;
+    # grid price is 0.30 (cheap against normal 0.40), other uses 2 kWh.
+    hour = _hour(
+        grid_import=10.0,
+        solar=0.0,
+        devices={"garage": 8.0, "wallbox": 5.0},
+        top_level=["garage"],
+        parents={"garage": None, "wallbox": "garage"},
+        price=0.30,
+        tariffs={"wallbox": 0.20},
+        level="cheap",
+        hour_level="cheap",
+        normal=0.40,
+        debts={},
+    )
+
+    # Assert: wallbox pays 1.00, garage 1.90 (3*0.30 + 5*0.20), other 0.60, total 2.50.
+    assert hour["wallbox_cost"] == pytest.approx(1.00)
+    assert hour["garage_cost"] == pytest.approx(1.90)
+    assert hour["other_cost"] == pytest.approx(0.60)
+    assert hour["household_cost"] == pytest.approx(2.50)
+    assert hour["garage_cheap"] == pytest.approx(3.0)
+    assert hour["garage_cheap_cost"] == pytest.approx(0.90)
+    assert hour["household_cheap"] == pytest.approx(5.0)
+    assert hour["other_cheap"] == pytest.approx(2.0)
+    assert hour["grid_cheap"] == pytest.approx(5.0)
+    assert hour["grid_cheap_cost"] == pytest.approx(1.50)
+    assert hour["grid_cheap_saving"] == pytest.approx(0.50)
+
+    # Nested categories with distinct own tariffs (garage 0.25, wallbox 0.20)
+    # apply only the differential gap and do not double-subtract from own_grid.
+    nested = _hour(
+        grid_import=10.0,
+        solar=0.0,
+        devices={"garage": 8.0, "wallbox": 5.0},
+        top_level=["garage"],
+        parents={"garage": None, "wallbox": "garage"},
+        price=0.30,
+        tariffs={"garage": 0.25, "wallbox": 0.20},
+        level="cheap",
+        hour_level="cheap",
+        normal=0.40,
+        debts={},
+    )
+    assert nested["wallbox_cost"] == pytest.approx(1.00)
+    assert nested["garage_cost"] == pytest.approx(1.75)
+    assert nested["other_cost"] == pytest.approx(0.60)
+    assert nested["household_cost"] == pytest.approx(2.35)
+    assert nested["grid_cheap"] == pytest.approx(2.0)
+
+
+def test_household_hour_grid_level_includes_battery_grid_charging() -> None:
+    """Grid import price levels include energy drawn to charge a home battery."""
+    hour = _hour(
+        grid_import=6.0,
+        solar=0.0,
+        battery_in=5.0,
+        battery=BatteryHour(grid_in=5.0),
+        devices={},
+        top_level=[],
+        price=0.15,
+        tariffs={},
+        level="cheap",
+        hour_level="cheap",
+        normal=0.30,
+        debts={},
+    )
+    assert hour["household_energy"] == pytest.approx(1.0)
+    assert hour["household_cheap"] == pytest.approx(1.0)
+    assert hour["grid_cheap"] == pytest.approx(6.0)
+    assert hour["grid_cheap_cost"] == pytest.approx(0.90)
+
+
 def test_household_hour_with_grid_power_from_the_battery() -> None:
     """The battery's grid power is grid power, at what it cost."""
     # 4 kWh used: 1 from the grid, 2 from the battery's grid power at 0.15
