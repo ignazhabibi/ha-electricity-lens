@@ -709,19 +709,13 @@ def async_write_statistics(
     name: str,
     unit: str,
     rows: Iterable[tuple[float, float]],
-    *,
-    replace: bool,
 ) -> None:
     """Write a time series the integration owns to the long-term statistics.
 
-    rows holds (hour start, cumulative value at the end of that hour). With
-    replace, after computing the past, the series is cleared first; otherwise
-    the rows are added to it. Only the integration writes these statistics,
-    so the recorder never continues them on its own. All jobs run in the
-    recorder's queue, in this order.
+    rows holds (hour start, cumulative value at the end of that hour). Only
+    the integration writes these statistics, so the recorder never continues
+    them on its own. All jobs run in the recorder's queue, in this order.
     """
-    if replace:
-        get_instance(hass).async_clear_statistics([statistic_id])
     statistics = [
         StatisticData(start=dt_util.utc_from_timestamp(start), state=value, sum=value)
         for start, value in rows

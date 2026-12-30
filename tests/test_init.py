@@ -29,7 +29,10 @@ from pytest_homeassistant.components.recorder.common import (
 from custom_components.electricity_lens import coordinator as coordinator_module
 from custom_components.electricity_lens.calculation import HOUR, YEAR
 from custom_components.electricity_lens.const import DOMAIN, SIGNAL_ENERGY_PREFS_UPDATED
-from custom_components.electricity_lens.coordinator import ElectricityLensCoordinator
+from custom_components.electricity_lens.coordinator import (
+    ElectricityLensCoordinator,
+    coordinator_store,
+)
 from custom_components.electricity_lens.models import CategoryConfig, CategoryState
 from custom_components.electricity_lens.sources import EnergyInterfaceError
 
@@ -376,6 +379,345 @@ def test_comparison_keeps_the_past_of_cars_compared_as_before() -> None:
     assert (
         CategoryConfig.from_data("wallbox", {**data, "comparison": "none"}).fingerprint
         != before
+    )
+
+
+@pytest.mark.usefixtures("energy")
+async def test_later_reimbursement_does_not_charge_past_hours_on_recompute(
+    hass: HomeAssistant, data_start: datetime
+) -> None:
+    """Adding reimbursement later never turns prior un-reimbursed hours negative."""
+    # Arrange: uncompared car without reimbursement, computed for initial hours.
+    entry = make_entry(
+        (
+            "wallbox",
+            {**WALLBOX_DATA, "comparison": "none", "before": {}, "current": {}},
+        )
+    )
+    await setup_entry(hass, entry)
+    subentry = next(iter(entry.subentries.values()))
+    assert hass.states.get("sensor.electric_car_saving") is None
+
+    # Act 1: enable reimbursement from the next full hour and recompute.
+    reimburse_from = (data_start + timedelta(hours=HOURS)).timestamp()
+    with patch(
+        "custom_components.electricity_lens.coordinator.next_full_hour",
+        return_value=reimburse_from,
+    ):
+        hass.config_entries.async_update_subentry(
+            entry,
+            subentry,
+            data={
+                **subentry.data,
+                "current": {"reimbursement": 0.45},
+                "recompute": reimburse_from,
+            },
+        )
+        await hass.async_block_till_done(wait_background_tasks=True)
+        await async_wait_recording_done(hass)
+
+    # Assert 1: prior hours had no reimbursement, so saving stays 0.0.
+    assert float(_state(hass, "sensor.electric_car_saving").state) == pytest.approx(0.0)
+    assert (
+        await statistic_sums(hass, "electricity_lens:wallbox_solar_saving", data_start)
+        == []
+    )
+
+    # Act 2: add two new hours starting at reimburse_from.
+    more = data_start + timedelta(hours=HOURS)
+    for statistic_id, per_hour in {
+        "sensor.grid_import": 1.0,
+        "sensor.grid_export": 0.5,
+        "sensor.solar": 2.0,
+        "sensor.wallbox": 1.0,
+    }.items():
+        import_hourly(
+            hass,
+            statistic_id,
+            more,
+            [per_hour, per_hour],
+            start_sum=COUNTED * per_hour,
+        )
+    await async_wait_recording_done(hass)
+    await entry.runtime_data.async_refresh()
+    await hass.async_block_till_done(wait_background_tasks=True)
+    await async_wait_recording_done(hass)
+
+    # Assert 2: only the two reimbursed hours contribute to saving.
+    expected = 2 * 1.0 * (0.45 - GRID_PRICE)
+    assert float(_state(hass, "sensor.electric_car_saving").state) == pytest.approx(
+        expected
+    )
+
+    # Act 3: remove reimbursement from the next full hour and add two more hours.
+    stop_from = (data_start + timedelta(hours=HOURS + 2)).timestamp()
+    with patch(
+        "custom_components.electricity_lens.coordinator.next_full_hour",
+        return_value=stop_from,
+    ):
+        hass.config_entries.async_update_subentry(
+            entry,
+            subentry,
+            data={**subentry.data, "current": {}},
+        )
+        await hass.async_block_till_done(wait_background_tasks=True)
+        await async_wait_recording_done(hass)
+
+    after_stop = data_start + timedelta(hours=HOURS + 2)
+    for statistic_id, per_hour in {
+        "sensor.grid_import": 1.0,
+        "sensor.grid_export": 0.5,
+        "sensor.solar": 2.0,
+        "sensor.wallbox": 1.0,
+    }.items():
+        import_hourly(
+            hass,
+            statistic_id,
+            after_stop,
+            [per_hour, per_hour],
+            start_sum=(COUNTED + 2) * per_hour,
+        )
+    await async_wait_recording_done(hass)
+    await entry.runtime_data.async_refresh()
+    await hass.async_block_till_done(wait_background_tasks=True)
+    await async_wait_recording_done(hass)
+
+    # Assert 3: computed reimbursed hours stay; new un-reimbursed hours add 0.
+    assert float(_state(hass, "sensor.electric_car_saving").state) == pytest.approx(
+        expected
+    )
+    assert float(
+        _state(hass, "sensor.electricity_lens_balance").state
+    ) == pytest.approx(expected)
+
+    # Act 4: trigger a full recompute after reimbursement was removed.
+    hass.config_entries.async_update_subentry(
+        entry,
+        subentry,
+        data={**subentry.data, "recompute": stop_from + 1},
+    )
+    await hass.async_block_till_done(wait_background_tasks=True)
+    await async_wait_recording_done(hass)
+
+    # Assert 4: recompute preserves the reimbursed window and its statistics.
+    assert float(_state(hass, "sensor.electric_car_saving").state) == pytest.approx(
+        expected
+    )
+    assert float(
+        _state(hass, "sensor.electricity_lens_balance").state
+    ) == pytest.approx(expected)
+    saving_sums = await statistic_sums(
+        hass, "electricity_lens:wallbox_saving", data_start
+    )
+    assert saving_sums[-1] == pytest.approx(expected)
+    reimb_sums = await statistic_sums(
+        hass, "electricity_lens:wallbox_reimbursement", data_start
+    )
+    assert reimb_sums[-1] == pytest.approx(2 * 1.0 * 0.45)
+
+
+@pytest.mark.usefixtures("energy")
+async def test_pre_pr_storage_clears_stale_none_timelines_but_keeps_valid_ones(
+    hass: HomeAssistant, data_start: datetime
+) -> None:
+    """Upgrading from a pre-PR store repairs stale None timelines without wiping valid ones."""
+    # Arrange: pre-PR stored states (no comparison/setup_at keys) for wallbox and heat pump.
+    later = (data_start + timedelta(hours=HOURS)).timestamp()
+    mid = (data_start + timedelta(hours=HOURS // 2)).timestamp()
+    entry = make_entry(
+        ("wallbox", {**WALLBOX_DATA, "comparison": "combustion"}),
+        ("heat_pump", HEAT_PUMP_DATA),
+    )
+    by_type = {s.subentry_type: s.subentry_id for s in entry.subentries.values()}
+    store = coordinator_store(hass, entry)
+    await store.async_save(
+        {
+            "household": {},
+            "categories": {
+                by_type["wallbox"]: {
+                    "fingerprint": "old",
+                    "heating": "gas",
+                    "timelines": {
+                        "ev_consumption": [[0.0, None], [later, 20.0]],
+                        "combustion_consumption": [[0.0, None], [later, 7.0]],
+                        "price": [[0.0, None], [later, 1.80]],
+                    },
+                },
+                by_type["heat_pump"]: {
+                    "fingerprint": "old",
+                    "heating": "gas",
+                    "timelines": {
+                        "price": [[0.0, 0.10]],
+                        "scop": [[0.0, None], [later, 4.0]],
+                    },
+                },
+            },
+        }
+    )
+
+    # Act 1: load and compute upgraded entry with stale pre-PR timelines.
+    await setup_entry(hass, entry)
+
+    # Assert 1: stale None timelines were cleared and full past savings computed.
+    assert float(_state(hass, "sensor.electric_car_saving").state) == pytest.approx(
+        COUNTED * WALLBOX_PER_HOUR
+    )
+    assert float(_state(hass, "sensor.heat_pump_saving").state) == pytest.approx(
+        COUNTED * HEAT_PUMP_PER_HOUR
+    )
+
+    # Arrange 2: healthy pre-PR wallbox store with a historical price change.
+    healthy_entry = make_entry(("wallbox", WALLBOX_DATA))
+    wb_id = next(iter(healthy_entry.subentries))
+    await coordinator_store(hass, healthy_entry).async_save(
+        {
+            "household": {},
+            "categories": {
+                wb_id: {
+                    "fingerprint": "old",
+                    "heating": "gas",
+                    "timelines": {
+                        "ev_consumption": [[0.0, 20.0]],
+                        "combustion_consumption": [[0.0, 7.0]],
+                        "price": [[0.0, 1.50], [mid, 1.80]],
+                    },
+                }
+            },
+        }
+    )
+
+    # Act 2: load upgraded healthy entry.
+    await setup_entry(hass, healthy_entry)
+
+    # Assert 2: historical price timeline from the pre-PR store is preserved.
+    assert healthy_entry.runtime_data.states[wb_id].timeline("price").points == [
+        (0.0, 1.50),
+        (mid, 1.80),
+    ]
+
+    # Arrange 3: pre-PR wallbox that switched combustion -> none -> combustion.
+    multi_entry = make_entry(("wallbox", {**WALLBOX_DATA, "comparison": "combustion"}))
+    multi_id = next(iter(multi_entry.subentries))
+    await coordinator_store(hass, multi_entry).async_save(
+        {
+            "household": {},
+            "categories": {
+                multi_id: {
+                    "fingerprint": "old",
+                    "heating": "gas",
+                    "timelines": {
+                        "ev_consumption": [[0.0, 20.0], [mid, None], [later, 20.0]],
+                        "combustion_consumption": [
+                            [0.0, 7.0],
+                            [mid, None],
+                            [later, 7.0],
+                        ],
+                        "price": [[0.0, 1.80], [mid, None], [later, 1.80]],
+                    },
+                }
+            },
+        }
+    )
+
+    # Act 3: load and compute upgraded multi-switch entry.
+    await setup_entry(hass, multi_entry)
+
+    # Assert 3: intermediate None phase triggers reset and full past is computed.
+    assert multi_entry.runtime_data.states[multi_id].saving == pytest.approx(
+        COUNTED * WALLBOX_PER_HOUR
+    )
+
+
+@pytest.mark.usefixtures("energy")
+async def test_reconfigure_removing_heat_meters_estimates_past_heat(
+    hass: HomeAssistant, data_start: datetime
+) -> None:
+    """Removing heat meters resets timelines so the entered COP covers the past."""
+    # Arrange: heat pump with a heat meter and no entered COP.
+    import_hourly(hass, "sensor.heat", data_start, [0.0] + [2.0] * (HOURS - 1))
+    await async_wait_recording_done(hass)
+    values = {"price": 0.10}
+    entry = make_entry(
+        (
+            "heat_pump",
+            {
+                **HEAT_PUMP_DATA,
+                "heat_meters": ["sensor.heat"],
+                "before": values,
+                "current": values,
+            },
+        )
+    )
+    await setup_entry(hass, entry)
+    subentry = next(iter(entry.subentries.values()))
+
+    # Act: reconfigure via meters to drop the heat meter and enter a COP.
+    result = await hass.config_entries.subentries.async_init(
+        (entry.entry_id, "heat_pump"),
+        context={"source": "reconfigure", "subentry_id": subentry.subentry_id},
+    )
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"], {"next_step_id": "meters"}
+    )
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"], {"meters": ["sensor.heat_pump"], "heating": "gas"}
+    )
+    await hass.config_entries.subentries.async_configure(
+        result["flow_id"], {"gas_price": 0.10, "scop": 4.0}
+    )
+    await hass.async_block_till_done(wait_background_tasks=True)
+    await async_wait_recording_done(hass)
+
+    # Assert: all past hours are estimated with COP 4.0 (not 0 kWh).
+    heat_sums = await statistic_sums(
+        hass, "electricity_lens:heat_pump_heat", data_start
+    )
+    assert heat_sums[-1] == pytest.approx(COUNTED * 0.5 * 4.0)
+    assert float(_state(hass, "sensor.heat_pump_saving").state) == pytest.approx(
+        COUNTED * HEAT_PUMP_PER_HOUR
+    )
+
+
+@pytest.mark.usefixtures("energy")
+async def test_reconfigure_car_comparison_none_to_combustion_computes_past(
+    hass: HomeAssistant, data_start: datetime
+) -> None:
+    """Switching a car from none to combustion clears old empty timelines."""
+    # Arrange: uncompared car with setup_at in the past.
+    entry = make_entry(
+        (
+            "wallbox",
+            {**WALLBOX_DATA, "comparison": "none", "before": {}, "current": {}},
+        )
+    )
+    await setup_entry(hass, entry)
+    subentry = next(iter(entry.subentries.values()))
+
+    # Act: reconfigure via meters to compare with a combustion car.
+    result = await hass.config_entries.subentries.async_init(
+        (entry.entry_id, "wallbox"),
+        context={"source": "reconfigure", "subentry_id": subentry.subentry_id},
+    )
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"], {"next_step_id": "meters"}
+    )
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"], {"meters": ["sensor.wallbox"], "comparison": "combustion"}
+    )
+    await hass.config_entries.subentries.async_configure(
+        result["flow_id"],
+        {
+            "ev_consumption": 20,
+            "combustion_consumption": 7,
+            "fuel_price": 1.80,
+        },
+    )
+    await hass.async_block_till_done(wait_background_tasks=True)
+    await async_wait_recording_done(hass)
+
+    # Assert: full past is computed with the entered combustion car values.
+    assert float(_state(hass, "sensor.electric_car_saving").state) == pytest.approx(
+        COUNTED * WALLBOX_PER_HOUR
     )
 
 

@@ -156,9 +156,13 @@ class CategoryConfig:
         Meters, the former heating, and the averages before the setup change
         what was computed, so the category is computed again.
         """
+        # Paired electricity and heat meters are matched by position.
+        paired = len(self.heat_meters) > 1
         relevant = {
-            "meters": sorted(self.meters),
-            "heat_meters": sorted(self.heat_meters),
+            "meters": list(self.meters) if paired else sorted(self.meters),
+            "heat_meters": (
+                list(self.heat_meters) if paired else sorted(self.heat_meters)
+            ),
             "heating": self.heating,
             # Only when set, so that the cars compared as before keep their past.
             **(
@@ -182,6 +186,10 @@ class CategoryState:
     """The household's fingerprint the past was computed with."""
     heating: str | None = None
     """The former heating the timelines were recorded for."""
+    comparison: str | None = None
+    """The car comparison the timelines were recorded for."""
+    setup_at: float | None = None
+    """The setup timestamp the timelines were recorded for."""
     data_start: float | None = None
     heat_start: float | None = None
     """First hour of heat data; None without heat meters or data."""
@@ -194,7 +202,6 @@ class CategoryState:
     saving: float = 0.0
     last_prices: dict[str, float] = field(default_factory=dict[str, float])
     """Last electricity price per grid import meter, to bridge gaps."""
-    last_entity_price: float | None = None
     measured_heat: float = 0.0
     measured_electricity: float = 0.0
     estimated: bool = False
@@ -213,7 +220,6 @@ class CategoryState:
         self.past_until = None
         self.saving = 0.0
         self.last_prices = {}
-        self.last_entity_price = None
         self.measured_heat = 0.0
         self.measured_electricity = 0.0
         self.estimated = False
@@ -234,6 +240,8 @@ class CategoryState:
             "fingerprint": self.fingerprint,
             "household": self.household,
             "heating": self.heating,
+            "comparison": self.comparison,
+            "setup_at": self.setup_at,
             "data_start": self.data_start,
             "heat_start": self.heat_start,
             "battery_start": self.battery_start,
@@ -241,7 +249,6 @@ class CategoryState:
             "past_until": self.past_until,
             "saving": self.saving,
             "last_prices": self.last_prices,
-            "last_entity_price": self.last_entity_price,
             "measured_heat": self.measured_heat,
             "measured_electricity": self.measured_electricity,
             "estimated": self.estimated,
@@ -258,6 +265,8 @@ class CategoryState:
             fingerprint=data.get("fingerprint", ""),
             household=data.get("household"),
             heating=data.get("heating"),
+            comparison=data.get("comparison"),
+            setup_at=data.get("setup_at"),
             data_start=data.get("data_start"),
             heat_start=data.get("heat_start"),
             battery_start=data.get("battery_start"),
@@ -265,7 +274,6 @@ class CategoryState:
             past_until=data.get("past_until"),
             saving=float(data.get("saving", 0.0)),
             last_prices=dict(data.get("last_prices", {})),
-            last_entity_price=data.get("last_entity_price"),
             measured_heat=float(data.get("measured_heat", 0.0)),
             measured_electricity=float(data.get("measured_electricity", 0.0)),
             estimated=bool(data.get("estimated", False)),

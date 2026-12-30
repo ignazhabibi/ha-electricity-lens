@@ -3,28 +3,28 @@
     "step": {
       "user": {
         "title": "Electricity Lens",
-        "description": "Calcola consumo, mix elettrico e costi della casa e di ogni dispositivo. Se vuoi, anche quanto hanno fatto risparmiare pannelli solari, pompa di calore e auto elettrica, e quando si ripagano.\n\nDalla tua plancia energetica:\n{grid} Prelievo dalla rete con prezzo dell'elettricità\n{export} Immissione\n{compensation} Compenso di immissione\n✓ Produzione solare: {solar} fonti\n{battery} Batteria\n✓ Singoli dispositivi: {devices}",
+        "description": "Calcola consumo, mix elettrico e costi della casa e di ogni dispositivo. Se vuoi, anche quanto hanno fatto risparmiare pannelli solari, pompa di calore e auto elettrica, e quando si ripagano.\n\nDalla tua plancia energetica:\n{grid} Prelievo dalla rete con prezzo dell'elettricità\n{export} Immissione\n{compensation} Compenso di immissione\n{has_solar} Produzione solare: {solar} fonti\n{battery} Batteria\n{has_devices} Singoli dispositivi: {devices}",
         "data": {
           "categories": "Quali risparmi vuoi valutare? (facoltativo)"
         }
       },
       "user_no_devices": {
         "title": "Electricity Lens",
-        "description": "Calcola consumo, mix elettrico e costi della casa e di ogni dispositivo. Se vuoi, anche quanto hanno fatto risparmiare pannelli solari, pompa di calore e auto elettrica, e quando si ripagano.\n\nDalla tua plancia energetica:\n{grid} Prelievo dalla rete con prezzo dell'elettricità\n{export} Immissione\n{compensation} Compenso di immissione\n✓ Produzione solare: {solar} fonti\n{battery} Batteria\n✓ Singoli dispositivi: {devices}\n\nPompa di calore e auto elettrica richiedono singoli dispositivi nella [plancia energetica](/config/energy).",
+        "description": "Calcola consumo, mix elettrico e costi della casa e di ogni dispositivo. Se vuoi, anche quanto hanno fatto risparmiare pannelli solari, pompa di calore e auto elettrica, e quando si ripagano.\n\nDalla tua plancia energetica:\n{grid} Prelievo dalla rete con prezzo dell'elettricità\n{export} Immissione\n{compensation} Compenso di immissione\n{has_solar} Produzione solare: {solar} fonti\n{battery} Batteria\n{has_devices} Singoli dispositivi: {devices}\n\nPompa di calore e auto elettrica richiedono singoli dispositivi nella [plancia energetica](/config/energy).",
         "data": {
           "categories": "Quali risparmi vuoi valutare? (facoltativo)"
         }
       },
       "user_no_solar": {
         "title": "Electricity Lens",
-        "description": "Calcola consumo, mix elettrico e costi della casa e di ogni dispositivo. Se vuoi, anche quanto hanno fatto risparmiare pannelli solari, pompa di calore e auto elettrica, e quando si ripagano.\n\nDalla tua plancia energetica:\n{grid} Prelievo dalla rete con prezzo dell'elettricità\n{export} Immissione\n{compensation} Compenso di immissione\n✓ Produzione solare: {solar} fonti\n{battery} Batteria\n✓ Singoli dispositivi: {devices}\n\nIl solare richiede la produzione solare nella [plancia energetica](/config/energy).",
+        "description": "Calcola consumo, mix elettrico e costi della casa e di ogni dispositivo. Se vuoi, anche quanto hanno fatto risparmiare pannelli solari, pompa di calore e auto elettrica, e quando si ripagano.\n\nDalla tua plancia energetica:\n{grid} Prelievo dalla rete con prezzo dell'elettricità\n{export} Immissione\n{compensation} Compenso di immissione\n{has_solar} Produzione solare: {solar} fonti\n{battery} Batteria\n{has_devices} Singoli dispositivi: {devices}\n\nIl solare richiede la produzione solare nella [plancia energetica](/config/energy).",
         "data": {
           "categories": "Quali risparmi vuoi valutare? (facoltativo)"
         }
       },
       "user_household_only": {
         "title": "Electricity Lens",
-        "description": "Calcola consumo, mix elettrico e costi della casa e di ogni dispositivo. Se vuoi, anche quanto hanno fatto risparmiare pannelli solari, pompa di calore e auto elettrica, e quando si ripagano.\n\nDalla tua plancia energetica:\n{grid} Prelievo dalla rete con prezzo dell'elettricità\n{export} Immissione\n{compensation} Compenso di immissione\n✓ Produzione solare: {solar} fonti\n{battery} Batteria\n✓ Singoli dispositivi: {devices}\n\nSenza produzione solare e singoli dispositivi nella [plancia energetica](/config/energy) si calcola solo la casa."
+        "description": "Calcola consumo, mix elettrico e costi della casa e di ogni dispositivo. Se vuoi, anche quanto hanno fatto risparmiare pannelli solari, pompa di calore e auto elettrica, e quando si ripagano.\n\nDalla tua plancia energetica:\n{grid} Prelievo dalla rete con prezzo dell'elettricità\n{export} Immissione\n{compensation} Compenso di immissione\n{has_solar} Produzione solare: {solar} fonti\n{battery} Batteria\n{has_devices} Singoli dispositivi: {devices}\n\nSenza produzione solare e singoli dispositivi nella [plancia energetica](/config/energy) si calcola solo la casa."
       },
       "household": {
         "title": "Casa",
@@ -79,7 +79,7 @@
         },
         "data_description": {
           "meters": "Contatore totale, oppure riscaldamento e acqua calda separati",
-          "heat_meters": "Contatori di calore per le stesse parti del consumo elettrico",
+          "heat_meters": "Contatori di calore per le stesse parti del consumo elettrico, nello stesso ordine",
           "heating": "Nessuno, come in una casa nuova: nessun risparmio, ma calore, COP e prezzo del calore",
           "investment": "Costo d'acquisto in più rispetto al riscaldamento precedente. Per il rientro."
         }
@@ -574,7 +574,8 @@
         "values_from": "I nuovi valori valgono dalle {time}.",
         "recomputing": "Il ricalcolo è in corso. Di solito richiede meno di un minuto.",
         "recomputing_all": "Si ricalcola tutto. Con diversi anni di dati può richiedere qualche minuto.",
-        "investment_saved": "Salvato. Il costo d'acquisto vale subito."
+        "investment_saved": "Salvato. Il costo d'acquisto vale subito.",
+        "extra_cost_saved": "Salvato. Il costo in più vale subito."
       }
     },
     "heat_pump": {
@@ -594,7 +595,7 @@
           },
           "data_description": {
             "meters": "Contatore totale, oppure riscaldamento e acqua calda separati",
-            "heat_meters": "Contatori di calore per le stesse parti del consumo elettrico",
+            "heat_meters": "Contatori di calore per le stesse parti del consumo elettrico, nello stesso ordine",
             "heating": "Nessuno, come in una casa nuova: nessun risparmio, ma calore, COP e prezzo del calore",
             "investment": "Costo d'acquisto in più rispetto al riscaldamento precedente. Per il rientro."
           }
@@ -619,7 +620,7 @@
           },
           "data_description": {
             "meters": "Contatore totale, oppure riscaldamento e acqua calda separati",
-            "heat_meters": "Contatori di calore per le stesse parti del consumo elettrico",
+            "heat_meters": "Contatori di calore per le stesse parti del consumo elettrico, nello stesso ordine",
             "heating": "Nessuno, come in una casa nuova: nessun risparmio, ma calore, COP e prezzo del calore",
             "investment": "Costo d'acquisto in più rispetto al riscaldamento precedente. Per il rientro."
           }
@@ -1157,7 +1158,8 @@
         "values_from": "I nuovi valori valgono dalle {time}.",
         "recomputing": "Il ricalcolo è in corso. Di solito richiede meno di un minuto.",
         "recomputing_all": "Si ricalcola tutto. Con diversi anni di dati può richiedere qualche minuto.",
-        "investment_saved": "Salvato. Il costo d'acquisto vale subito."
+        "investment_saved": "Salvato. Il costo d'acquisto vale subito.",
+        "extra_cost_saved": "Salvato. Il costo in più vale subito."
       }
     },
     "wallbox": {
@@ -1313,7 +1315,8 @@
         "values_from": "I nuovi valori valgono dalle {time}.",
         "recomputing": "Il ricalcolo è in corso. Di solito richiede meno di un minuto.",
         "recomputing_all": "Si ricalcola tutto. Con diversi anni di dati può richiedere qualche minuto.",
-        "investment_saved": "Salvato. Il costo d'acquisto vale subito."
+        "investment_saved": "Salvato. Il costo d'acquisto vale subito.",
+        "extra_cost_saved": "Salvato. Il costo in più vale subito."
       }
     }
   },

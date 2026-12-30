@@ -136,9 +136,10 @@ STORAGE_VERSION = 1
 # 6 the standing charge by the day instead of by the month; 8 normalized price
 # units, persisted export prices, partial battery discharges, negative prices
 # for "other", and car solar saving at zero saving. Categories: 5 the battery's
-# part of the PV plant's saving.
+# part of the PV plant's saving; 6 per-hour reimbursement participation and
+# paired heat meter ordering.
 HOUSEHOLD_CALCULATION_VERSION = 8
-CATEGORY_CALCULATION_VERSION = 5
+CATEGORY_CALCULATION_VERSION = 6
 
 type ElectricityLensConfigEntry = ConfigEntry[ElectricityLensCoordinator]
 
@@ -172,22 +173,67 @@ UNCOMPARED_FIGURES: dict[str, tuple[str, ...]] = {
 SAVINGS = ("saving", "battery_saving", "bonus_saving")
 
 
-def category_figures(config: CategoryConfig) -> tuple[str, ...]:
+def category_figures(
+    config: CategoryConfig, *, reimbursed: bool | None = None
+) -> tuple[str, ...]:
     """Return the figures besides its saving that a category has data for.
 
-    A car's reimbursement only where it is reimbursed; a reimbursed car
+    A car's reimbursement only where it is or was reimbursed; a reimbursed car
     compared with nothing has no distance and no comparison costs.
     """
-    if not config.is_compared:
+    is_reimbursed = config.is_reimbursed if reimbursed is None else reimbursed
+    if not (config.is_compared or is_reimbursed):
         return UNCOMPARED_FIGURES.get(config.category, ())
     figures = CATEGORY_FIGURES[config.category]
     if config.category != CATEGORY_WALLBOX:
         return figures
     if config.comparison == COMPARISON_NONE:
         figures = ("solar_saving", "reimbursement")
-    if not config.is_reimbursed:
+    if not is_reimbursed:
         figures = tuple(figure for figure in figures if figure != "reimbursement")
     return figures
+
+
+def _is_reimbursed(config: CategoryConfig, state: CategoryState | None = None) -> bool:
+    """Return whether the car is or was reimbursed."""
+    if config.is_reimbursed:
+        return True
+    if config.category != CATEGORY_WALLBOX or state is None:
+        return False
+    timeline = state.timelines.get(VALUE_REIMBURSEMENT)
+    return timeline is not None and any(
+        isinstance(value, int | float) and value > 0 for _, value in timeline.points
+    )
+
+
+def _is_compared(config: CategoryConfig, state: CategoryState | None = None) -> bool:
+    """Return whether the category saves, including past reimbursed periods."""
+    return config.is_compared or _is_reimbursed(config, state)
+
+
+def _stale_timelines(config: CategoryConfig, state: CategoryState) -> bool:
+    """Return whether stored timelines belong to a different setup or comparison."""
+    if state.heating != config.heating:
+        return True
+    if state.setup_at is not None and state.setup_at != config.setup_at:
+        return True
+    if config.category == CATEGORY_WALLBOX:
+        if state.comparison is not None and state.comparison != config.comparison:
+            return True
+        if (
+            state.comparison is None
+            and (ev := state.timelines.get(VALUE_EV_CONSUMPTION)) is not None
+            and ev.points
+        ):
+            expect_none = config.comparison == COMPARISON_NONE
+            if any((value is None) != expect_none for _, value in ev.points):
+                return True
+    return (
+        config.category == CATEGORY_HEAT_PUMP
+        and VALUE_SCOP in config.current
+        and (scop := state.timelines.get(VALUE_SCOP)) is not None
+        and any(value is None for _, value in scop.points)
+    )
 
 
 # The figures the household keeps for each area: energy, solar power, costs,
@@ -260,9 +306,13 @@ def _car_hour(
     """Add an hour of the electric car's figures and return its saving.
 
     Against a combustion car it saves the fuel less the electricity; compared
-    with nothing, the electricity is all it spends. The employer's
-    reimbursement is income on top, and not part of the solar power's share.
+    with nothing, only hours with an active reimbursement save, with the
+    electricity as cost and the employer's reimbursement as income on top. The
+    reimbursement is not part of the solar power's share.
     """
+    reimbursement_rate = value(VALUE_REIMBURSEMENT, hour)
+    if config.comparison == COMPARISON_NONE and not reimbursement_rate:
+        return 0.0
     alternative = 0.0
     saving = -electricity * electricity_price
     computed = True
@@ -290,7 +340,7 @@ def _car_hour(
             hour,
             solar_saving(alternative_cost=alternative, cost=cost, saving=saving),
         )
-    reimbursement = electricity * (value(VALUE_REIMBURSEMENT, hour) or 0.0)
+    reimbursement = electricity * (reimbursement_rate or 0.0)
     add("reimbursement", hour, reimbursement)
     return saving + reimbursement
 
@@ -398,10 +448,12 @@ class ElectricityLensCoordinator(DataUpdateCoordinator[PaybackData]):
         for subentry_id, subentry in self.config_entry.subentries.items():
             config = CategoryConfig.from_data(subentry.subentry_type, subentry.data)
             state = CategoryState.from_dict(stored_categories.get(subentry_id, {}))
-            if state.heating != config.heating:
-                # Gas prices are per kWh, oil prices per litre: start over.
+            if _stale_timelines(config, state):
+                # A new comparison or reconfigured values start timelines over.
                 state.timelines = {}
-                state.heating = config.heating
+            state.heating = config.heating
+            state.comparison = config.comparison
+            state.setup_at = config.setup_at
             # Recomputing the household computes everything again.
             fingerprint = f"{config.fingerprint}:{CATEGORY_CALCULATION_VERSION}"
             if self.household.recompute is not None:
@@ -524,7 +576,7 @@ class ElectricityLensCoordinator(DataUpdateCoordinator[PaybackData]):
             ):
                 continue
             changes: dict[str, float] = {}
-            for figure in self._written_figures(config):
+            for figure in self._written_figures(subentry_id, config):
                 if figure not in SAVINGS:
                     continue
                 change = await async_change(
@@ -808,7 +860,7 @@ class ElectricityLensCoordinator(DataUpdateCoordinator[PaybackData]):
                         device_costs=device_costs,
                     ):
                         add(figure, hour, amount)
-            elif config.is_compared:
+            elif _is_compared(config, state):
                 saving = _car_hour(
                     config,
                     add,
@@ -1112,7 +1164,6 @@ class ElectricityLensCoordinator(DataUpdateCoordinator[PaybackData]):
                     if key in (GRID_HOURS, GRID_CHEAP_HOURS, GRID_EXPENSIVE_HOURS)
                     else "kWh",
                     series,
-                    replace=False,
                 )
             await async_wait_recorder(self.hass)
             progress.next_hour = chunk_end
@@ -1310,6 +1361,15 @@ class ElectricityLensCoordinator(DataUpdateCoordinator[PaybackData]):
         replace: bool,
     ) -> None:
         """Write the computed hours to the category's statistics."""
+        if replace:
+            async_remove_statistics(
+                self.hass,
+                [
+                    statistic_id
+                    for statistic_id in await async_statistic_ids(self.hass)
+                    if statistic_category(statistic_id) == config.category
+                ],
+            )
         registry = er.async_get(self.hass)
         entity_id = registry.async_get_entity_id(
             Platform.SENSOR, DOMAIN, f"{subentry_id}_saving"
@@ -1327,7 +1387,6 @@ class ElectricityLensCoordinator(DataUpdateCoordinator[PaybackData]):
                 else f"{title} {text(figure)}",
                 units.get(figure, self.hass.config.currency),
                 history.get(figure, []),
-                replace=replace,
             )
         if (
             config.category == CATEGORY_HEAT_PUMP
@@ -1347,7 +1406,6 @@ class ElectricityLensCoordinator(DataUpdateCoordinator[PaybackData]):
                         f"{dev_name} {text(name)}",
                         self.hass.config.currency,
                         history.get(figure, []),
-                        replace=replace,
                     )
 
     def progress(self) -> int | None:
@@ -1366,14 +1424,28 @@ class ElectricityLensCoordinator(DataUpdateCoordinator[PaybackData]):
             if subentry_id in self._without_data:
                 continue
             # A car compared with nothing writes no statistics of its own.
-            if figures := len(self._written_figures(config)):
+            if figures := len(self._written_figures(subentry_id, config)):
                 parts.append((figures, _done(self.states[subentry_id])))
         if all(done >= 1 for _, done in parts):
             return None
         total = sum(weight for weight, _ in parts)
         return int(sum(weight * done for weight, done in parts) / total * 100)
 
-    def _written_figures(self, config: CategoryConfig) -> tuple[str, ...]:
+    def is_reimbursed(self, subentry_id: str) -> bool:
+        """Return whether a category is or was reimbursed."""
+        config = self.configs.get(subentry_id)
+        return config is not None and _is_reimbursed(
+            config, self.states.get(subentry_id)
+        )
+
+    def is_compared(self, subentry_id: str) -> bool:
+        """Return whether a category saves, including past reimbursed periods."""
+        config = self.configs.get(subentry_id)
+        return config is not None and _is_compared(config, self.states.get(subentry_id))
+
+    def _written_figures(
+        self, subentry_id: str, config: CategoryConfig
+    ) -> tuple[str, ...]:
         """Return the statistics a category writes: its saving and figures."""
         if config.category == CATEGORY_PV:
             has_battery = self.setup is not None and bool(self.setup.batteries)
@@ -1382,9 +1454,10 @@ class ElectricityLensCoordinator(DataUpdateCoordinator[PaybackData]):
                 *(("battery_saving",) if has_battery else ()),
                 *(("bonus_saving",) if config.bonus else ()),
             )
-        if not config.is_compared:
-            return category_figures(config)
-        return ("saving", *category_figures(config))
+        reimbursed = self.is_reimbursed(subentry_id)
+        if not self.is_compared(subentry_id):
+            return category_figures(config, reimbursed=reimbursed)
+        return ("saving", *category_figures(config, reimbursed=reimbursed))
 
     def current_price(
         self, config: CategoryConfig, state: CategoryState
@@ -1408,7 +1481,7 @@ class ElectricityLensCoordinator(DataUpdateCoordinator[PaybackData]):
                 if config.category == CATEGORY_PV
                 else self.current_price(config, state),
                 "heating": config.heating if is_heat_pump else None,
-                "compared": config.is_compared,
+                "compared": self.is_compared(subentry_id),
             }
             if (
                 state.data_start is None

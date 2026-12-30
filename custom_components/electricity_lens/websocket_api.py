@@ -190,12 +190,14 @@ async def async_figures(
                     # Without a comparison there is no saving, only its own figures.
                     **(
                         {"saving": [saving_statistic_id(category)]}
-                        if config.is_compared
+                        if coordinator.is_compared(subentry_id)
                         else {}
                     ),
                     **{
                         figure: [category_statistic_id(category, figure)]
-                        for figure in category_figures(config)
+                        for figure in category_figures(
+                            config, reimbursed=coordinator.is_reimbursed(subentry_id)
+                        )
                     },
                     **(
                         {"heat_meters": list(config.heat_meters)}

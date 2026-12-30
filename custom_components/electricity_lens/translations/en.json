@@ -3,28 +3,28 @@
     "step": {
       "user": {
         "title": "Electricity Lens",
-        "description": "Computes the consumption, electricity mix, and costs of your household and of each device. If you like, also what your solar panels, heat pump, and electric car have saved, and when they pay for themselves.\n\nFrom your energy dashboard:\n{grid} Grid import with electricity price\n{export} Feed-in\n{compensation} Feed-in compensation\n✓ Solar production: {solar} sources\n{battery} Battery\n✓ Individual devices: {devices}",
+        "description": "Computes the consumption, electricity mix, and costs of your household and of each device. If you like, also what your solar panels, heat pump, and electric car have saved, and when they pay for themselves.\n\nFrom your energy dashboard:\n{grid} Grid import with electricity price\n{export} Feed-in\n{compensation} Feed-in compensation\n{has_solar} Solar production: {solar} sources\n{battery} Battery\n{has_devices} Individual devices: {devices}",
         "data": {
           "categories": "Which savings should be evaluated? (optional)"
         }
       },
       "user_no_devices": {
         "title": "Electricity Lens",
-        "description": "Computes the consumption, electricity mix, and costs of your household and of each device. If you like, also what your solar panels, heat pump, and electric car have saved, and when they pay for themselves.\n\nFrom your energy dashboard:\n{grid} Grid import with electricity price\n{export} Feed-in\n{compensation} Feed-in compensation\n✓ Solar production: {solar} sources\n{battery} Battery\n✓ Individual devices: {devices}\n\nHeat pump and electric car need individual devices in the [energy dashboard](/config/energy).",
+        "description": "Computes the consumption, electricity mix, and costs of your household and of each device. If you like, also what your solar panels, heat pump, and electric car have saved, and when they pay for themselves.\n\nFrom your energy dashboard:\n{grid} Grid import with electricity price\n{export} Feed-in\n{compensation} Feed-in compensation\n{has_solar} Solar production: {solar} sources\n{battery} Battery\n{has_devices} Individual devices: {devices}\n\nHeat pump and electric car need individual devices in the [energy dashboard](/config/energy).",
         "data": {
           "categories": "Which savings should be evaluated? (optional)"
         }
       },
       "user_no_solar": {
         "title": "Electricity Lens",
-        "description": "Computes the consumption, electricity mix, and costs of your household and of each device. If you like, also what your solar panels, heat pump, and electric car have saved, and when they pay for themselves.\n\nFrom your energy dashboard:\n{grid} Grid import with electricity price\n{export} Feed-in\n{compensation} Feed-in compensation\n✓ Solar production: {solar} sources\n{battery} Battery\n✓ Individual devices: {devices}\n\nSolar needs solar production in the [energy dashboard](/config/energy).",
+        "description": "Computes the consumption, electricity mix, and costs of your household and of each device. If you like, also what your solar panels, heat pump, and electric car have saved, and when they pay for themselves.\n\nFrom your energy dashboard:\n{grid} Grid import with electricity price\n{export} Feed-in\n{compensation} Feed-in compensation\n{has_solar} Solar production: {solar} sources\n{battery} Battery\n{has_devices} Individual devices: {devices}\n\nSolar needs solar production in the [energy dashboard](/config/energy).",
         "data": {
           "categories": "Which savings should be evaluated? (optional)"
         }
       },
       "user_household_only": {
         "title": "Electricity Lens",
-        "description": "Computes the consumption, electricity mix, and costs of your household and of each device. If you like, also what your solar panels, heat pump, and electric car have saved, and when they pay for themselves.\n\nFrom your energy dashboard:\n{grid} Grid import with electricity price\n{export} Feed-in\n{compensation} Feed-in compensation\n✓ Solar production: {solar} sources\n{battery} Battery\n✓ Individual devices: {devices}\n\nWithout solar production and individual devices in the [energy dashboard](/config/energy), only the household is computed."
+        "description": "Computes the consumption, electricity mix, and costs of your household and of each device. If you like, also what your solar panels, heat pump, and electric car have saved, and when they pay for themselves.\n\nFrom your energy dashboard:\n{grid} Grid import with electricity price\n{export} Feed-in\n{compensation} Feed-in compensation\n{has_solar} Solar production: {solar} sources\n{battery} Battery\n{has_devices} Individual devices: {devices}\n\nWithout solar production and individual devices in the [energy dashboard](/config/energy), only the household is computed."
       },
       "household": {
         "title": "Household",
@@ -79,7 +79,7 @@
         },
         "data_description": {
           "meters": "Total meter, or heating and hot water separately",
-          "heat_meters": "Heat meters for the same parts as the electricity consumption",
+          "heat_meters": "Heat meters for the same parts as the electricity consumption, in the same order",
           "heating": "None, as in a new build: no saving, but heat, COP, and heat price",
           "investment": "Extra purchase cost over the former heating. For the payback."
         }
@@ -574,7 +574,8 @@
         "values_from": "The new values apply from {time}.",
         "recomputing": "It is being computed again. This usually takes less than a minute.",
         "recomputing_all": "Everything is being computed again. With several years of data this can take a few minutes.",
-        "investment_saved": "Saved. The purchase cost applies at once."
+        "investment_saved": "Saved. The purchase cost applies at once.",
+        "extra_cost_saved": "Saved. The extra cost applies at once."
       }
     },
     "heat_pump": {
@@ -594,7 +595,7 @@
           },
           "data_description": {
             "meters": "Total meter, or heating and hot water separately",
-            "heat_meters": "Heat meters for the same parts as the electricity consumption",
+            "heat_meters": "Heat meters for the same parts as the electricity consumption, in the same order",
             "heating": "None, as in a new build: no saving, but heat, COP, and heat price",
             "investment": "Extra purchase cost over the former heating. For the payback."
           }
@@ -619,7 +620,7 @@
           },
           "data_description": {
             "meters": "Total meter, or heating and hot water separately",
-            "heat_meters": "Heat meters for the same parts as the electricity consumption",
+            "heat_meters": "Heat meters for the same parts as the electricity consumption, in the same order",
             "heating": "None, as in a new build: no saving, but heat, COP, and heat price",
             "investment": "Extra purchase cost over the former heating. For the payback."
           }
@@ -1157,7 +1158,8 @@
         "values_from": "The new values apply from {time}.",
         "recomputing": "It is being computed again. This usually takes less than a minute.",
         "recomputing_all": "Everything is being computed again. With several years of data this can take a few minutes.",
-        "investment_saved": "Saved. The purchase cost applies at once."
+        "investment_saved": "Saved. The purchase cost applies at once.",
+        "extra_cost_saved": "Saved. The extra cost applies at once."
       }
     },
     "wallbox": {
@@ -1313,7 +1315,8 @@
         "values_from": "The new values apply from {time}.",
         "recomputing": "It is being computed again. This usually takes less than a minute.",
         "recomputing_all": "Everything is being computed again. With several years of data this can take a few minutes.",
-        "investment_saved": "Saved. The purchase cost applies at once."
+        "investment_saved": "Saved. The purchase cost applies at once.",
+        "extra_cost_saved": "Saved. The extra cost applies at once."
       }
     }
   },
