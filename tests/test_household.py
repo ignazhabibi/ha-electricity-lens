@@ -256,6 +256,65 @@ async def test_each_heat_meter_has_comparison_costs(
 
 
 @pytest.mark.usefixtures("energy")
+async def test_swapping_heat_meters_recomputes_and_removing_clears_orphans(
+    hass: HomeAssistant, data_start: datetime
+) -> None:
+    """Swapping paired heat meters recomputes, and removing them clears old stats."""
+    # Arrange: two paired electricity and heat meters with different heat outputs.
+    for statistic_id, per_hour in {"sensor.heat_a": 2.0, "sensor.heat_b": 1.0}.items():
+        import_hourly(hass, statistic_id, data_start, [0.0] + [per_hour] * (HOURS - 1))
+    await async_wait_recording_done(hass)
+    data = {
+        **HEAT_PUMP_DATA,
+        "meters": ["sensor.heat_pump", "sensor.washer"],
+        "heat_meters": ["sensor.heat_a", "sensor.heat_b"],
+    }
+    entry = make_entry(("heat_pump", data))
+    await setup_entry(hass, entry)
+    subentry = next(iter(entry.subentries.values()))
+    price = HEAT_PUMP_DATA["current"]["price"]
+    assert await _total(
+        hass, "heat_pump_device_sensor_heat_pump_alternative_cost", data_start
+    ) == pytest.approx(COUNTED * 2.0 / 0.92 * price)
+
+    # Act 1: swap the heat meters so heat_pump pairs with heat_b (1.0 kWh/h).
+    hass.config_entries.async_update_subentry(
+        entry,
+        subentry,
+        data={**subentry.data, "heat_meters": ["sensor.heat_b", "sensor.heat_a"]},
+    )
+    await hass.async_block_till_done(wait_background_tasks=True)
+    await async_wait_recording_done(hass)
+
+    # Assert 1: fingerprint changed and comparison costs reflect the new pairing.
+    assert await _total(
+        hass, "heat_pump_device_sensor_heat_pump_alternative_cost", data_start
+    ) == pytest.approx(COUNTED * 1.0 / 0.92 * price)
+    assert await _total(
+        hass, "heat_pump_device_sensor_washer_alternative_cost", data_start
+    ) == pytest.approx(COUNTED * 2.0 / 0.92 * price)
+
+    # Act 2: drop down to a single meter without heat meters.
+    hass.config_entries.async_update_subentry(
+        entry,
+        subentry,
+        data={**subentry.data, "meters": ["sensor.heat_pump"], "heat_meters": []},
+    )
+    await hass.async_block_till_done(wait_background_tasks=True)
+    await async_wait_recording_done(hass)
+
+    # Assert 2: orphaned per-device heat pump statistics were cleared.
+    for device in ("heat_pump", "washer"):
+        for suffix in ("saving", "alternative_cost", "solar_saving"):
+            assert (
+                await _total(
+                    hass, f"heat_pump_device_sensor_{device}_{suffix}", data_start
+                )
+                is None
+            )
+
+
+@pytest.mark.usefixtures("energy")
 async def test_meter_running_back_is_no_energy(
     hass: HomeAssistant, data_start: datetime
 ) -> None:

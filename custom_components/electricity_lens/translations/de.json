@@ -3,28 +3,28 @@
     "step": {
       "user": {
         "title": "Electricity Lens",
-        "description": "Berechnet Verbrauch, Strommix und Kosten deines Haushalts und jedes Geräts. Wenn du möchtest, auch was PV-Anlage, Wärmepumpe und E-Auto gespart haben und wann sie sich bezahlt machen.\n\nAus deinem Energie-Dashboard:\n{grid} Netzbezug mit Strompreis\n{export} Einspeisung\n{compensation} Einspeisevergütung\n✓ PV-Erzeugung: {solar} Quellen\n{battery} Batterie\n✓ Einzelne Geräte: {devices}",
+        "description": "Berechnet Verbrauch, Strommix und Kosten deines Haushalts und jedes Geräts. Wenn du möchtest, auch was PV-Anlage, Wärmepumpe und E-Auto gespart haben und wann sie sich bezahlt machen.\n\nAus deinem Energie-Dashboard:\n{grid} Netzbezug mit Strompreis\n{export} Einspeisung\n{compensation} Einspeisevergütung\n{has_solar} PV-Erzeugung: {solar} Quellen\n{battery} Batterie\n{has_devices} Einzelne Geräte: {devices}",
         "data": {
           "categories": "Welche Ersparnisse sollen ausgewertet werden? (optional)"
         }
       },
       "user_no_devices": {
         "title": "Electricity Lens",
-        "description": "Berechnet Verbrauch, Strommix und Kosten deines Haushalts und jedes Geräts. Wenn du möchtest, auch was PV-Anlage, Wärmepumpe und E-Auto gespart haben und wann sie sich bezahlt machen.\n\nAus deinem Energie-Dashboard:\n{grid} Netzbezug mit Strompreis\n{export} Einspeisung\n{compensation} Einspeisevergütung\n✓ PV-Erzeugung: {solar} Quellen\n{battery} Batterie\n✓ Einzelne Geräte: {devices}\n\nFür Wärmepumpe und E-Auto fehlen einzelne Geräte im [Energie-Dashboard](/config/energy).",
+        "description": "Berechnet Verbrauch, Strommix und Kosten deines Haushalts und jedes Geräts. Wenn du möchtest, auch was PV-Anlage, Wärmepumpe und E-Auto gespart haben und wann sie sich bezahlt machen.\n\nAus deinem Energie-Dashboard:\n{grid} Netzbezug mit Strompreis\n{export} Einspeisung\n{compensation} Einspeisevergütung\n{has_solar} PV-Erzeugung: {solar} Quellen\n{battery} Batterie\n{has_devices} Einzelne Geräte: {devices}\n\nFür Wärmepumpe und E-Auto fehlen einzelne Geräte im [Energie-Dashboard](/config/energy).",
         "data": {
           "categories": "Welche Ersparnisse sollen ausgewertet werden? (optional)"
         }
       },
       "user_no_solar": {
         "title": "Electricity Lens",
-        "description": "Berechnet Verbrauch, Strommix und Kosten deines Haushalts und jedes Geräts. Wenn du möchtest, auch was PV-Anlage, Wärmepumpe und E-Auto gespart haben und wann sie sich bezahlt machen.\n\nAus deinem Energie-Dashboard:\n{grid} Netzbezug mit Strompreis\n{export} Einspeisung\n{compensation} Einspeisevergütung\n✓ PV-Erzeugung: {solar} Quellen\n{battery} Batterie\n✓ Einzelne Geräte: {devices}\n\nFür die PV-Anlage fehlt die PV-Erzeugung im [Energie-Dashboard](/config/energy).",
+        "description": "Berechnet Verbrauch, Strommix und Kosten deines Haushalts und jedes Geräts. Wenn du möchtest, auch was PV-Anlage, Wärmepumpe und E-Auto gespart haben und wann sie sich bezahlt machen.\n\nAus deinem Energie-Dashboard:\n{grid} Netzbezug mit Strompreis\n{export} Einspeisung\n{compensation} Einspeisevergütung\n{has_solar} PV-Erzeugung: {solar} Quellen\n{battery} Batterie\n{has_devices} Einzelne Geräte: {devices}\n\nFür die PV-Anlage fehlt die PV-Erzeugung im [Energie-Dashboard](/config/energy).",
         "data": {
           "categories": "Welche Ersparnisse sollen ausgewertet werden? (optional)"
         }
       },
       "user_household_only": {
         "title": "Electricity Lens",
-        "description": "Berechnet Verbrauch, Strommix und Kosten deines Haushalts und jedes Geräts. Wenn du möchtest, auch was PV-Anlage, Wärmepumpe und E-Auto gespart haben und wann sie sich bezahlt machen.\n\nAus deinem Energie-Dashboard:\n{grid} Netzbezug mit Strompreis\n{export} Einspeisung\n{compensation} Einspeisevergütung\n✓ PV-Erzeugung: {solar} Quellen\n{battery} Batterie\n✓ Einzelne Geräte: {devices}\n\nOhne PV-Erzeugung und einzelne Geräte im [Energie-Dashboard](/config/energy) wird nur der Haushalt berechnet."
+        "description": "Berechnet Verbrauch, Strommix und Kosten deines Haushalts und jedes Geräts. Wenn du möchtest, auch was PV-Anlage, Wärmepumpe und E-Auto gespart haben und wann sie sich bezahlt machen.\n\nAus deinem Energie-Dashboard:\n{grid} Netzbezug mit Strompreis\n{export} Einspeisung\n{compensation} Einspeisevergütung\n{has_solar} PV-Erzeugung: {solar} Quellen\n{battery} Batterie\n{has_devices} Einzelne Geräte: {devices}\n\nOhne PV-Erzeugung und einzelne Geräte im [Energie-Dashboard](/config/energy) wird nur der Haushalt berechnet."
       },
       "household": {
         "title": "Haushalt",
@@ -79,7 +79,7 @@
         },
         "data_description": {
           "meters": "Gesamtzähler, oder Heizung und Warmwasser einzeln",
-          "heat_meters": "Wärmemengenzähler für dieselben Teile wie der Stromverbrauch",
+          "heat_meters": "Wärmemengenzähler für dieselben Teile wie der Stromverbrauch, in derselben Reihenfolge",
           "heating": "Keine, etwa im Neubau: keine Ersparnis, aber Wärme, COP und Wärmepreis",
           "investment": "Mehrkosten der Anschaffung gegenüber der früheren Heizung. Für die Amortisation."
         }
@@ -574,7 +574,8 @@
         "values_from": "Die neuen Werte gelten ab {time} Uhr.",
         "recomputing": "Wird neu berechnet. Das dauert meist unter einer Minute.",
         "recomputing_all": "Alles wird neu berechnet. Bei mehreren Jahren an Daten kann das ein paar Minuten dauern.",
-        "investment_saved": "Gespeichert. Die Anschaffungskosten gelten sofort."
+        "investment_saved": "Gespeichert. Die Anschaffungskosten gelten sofort.",
+        "extra_cost_saved": "Gespeichert. Die Mehrkosten gelten sofort."
       }
     },
     "heat_pump": {
@@ -594,7 +595,7 @@
           },
           "data_description": {
             "meters": "Gesamtzähler, oder Heizung und Warmwasser einzeln",
-            "heat_meters": "Wärmemengenzähler für dieselben Teile wie der Stromverbrauch",
+            "heat_meters": "Wärmemengenzähler für dieselben Teile wie der Stromverbrauch, in derselben Reihenfolge",
             "heating": "Keine, etwa im Neubau: keine Ersparnis, aber Wärme, COP und Wärmepreis",
             "investment": "Mehrkosten der Anschaffung gegenüber der früheren Heizung. Für die Amortisation."
           }
@@ -619,7 +620,7 @@
           },
           "data_description": {
             "meters": "Gesamtzähler, oder Heizung und Warmwasser einzeln",
-            "heat_meters": "Wärmemengenzähler für dieselben Teile wie der Stromverbrauch",
+            "heat_meters": "Wärmemengenzähler für dieselben Teile wie der Stromverbrauch, in derselben Reihenfolge",
             "heating": "Keine, etwa im Neubau: keine Ersparnis, aber Wärme, COP und Wärmepreis",
             "investment": "Mehrkosten der Anschaffung gegenüber der früheren Heizung. Für die Amortisation."
           }
@@ -1157,7 +1158,8 @@
         "values_from": "Die neuen Werte gelten ab {time} Uhr.",
         "recomputing": "Wird neu berechnet. Das dauert meist unter einer Minute.",
         "recomputing_all": "Alles wird neu berechnet. Bei mehreren Jahren an Daten kann das ein paar Minuten dauern.",
-        "investment_saved": "Gespeichert. Die Anschaffungskosten gelten sofort."
+        "investment_saved": "Gespeichert. Die Anschaffungskosten gelten sofort.",
+        "extra_cost_saved": "Gespeichert. Die Mehrkosten gelten sofort."
       }
     },
     "wallbox": {
@@ -1313,7 +1315,8 @@
         "values_from": "Die neuen Werte gelten ab {time} Uhr.",
         "recomputing": "Wird neu berechnet. Das dauert meist unter einer Minute.",
         "recomputing_all": "Alles wird neu berechnet. Bei mehreren Jahren an Daten kann das ein paar Minuten dauern.",
-        "investment_saved": "Gespeichert. Die Anschaffungskosten gelten sofort."
+        "investment_saved": "Gespeichert. Die Anschaffungskosten gelten sofort.",
+        "extra_cost_saved": "Gespeichert. Die Mehrkosten gelten sofort."
       }
     }
   },

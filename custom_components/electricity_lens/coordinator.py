@@ -136,9 +136,10 @@ STORAGE_VERSION = 1
 # 6 the standing charge by the day instead of by the month; 8 normalized price
 # units, persisted export prices, partial battery discharges, negative prices
 # for "other", and car solar saving at zero saving. Categories: 5 the battery's
-# part of the PV plant's saving.
+# part of the PV plant's saving; 6 per-hour reimbursement participation and
+# paired heat meter ordering.
 HOUSEHOLD_CALCULATION_VERSION = 8
-CATEGORY_CALCULATION_VERSION = 5
+CATEGORY_CALCULATION_VERSION = 6
 
 type ElectricityLensConfigEntry = ConfigEntry[ElectricityLensCoordinator]
 
@@ -260,9 +261,13 @@ def _car_hour(
     """Add an hour of the electric car's figures and return its saving.
 
     Against a combustion car it saves the fuel less the electricity; compared
-    with nothing, the electricity is all it spends. The employer's
-    reimbursement is income on top, and not part of the solar power's share.
+    with nothing, only hours with an active reimbursement save, with the
+    electricity as cost and the employer's reimbursement as income on top. The
+    reimbursement is not part of the solar power's share.
     """
+    reimbursement_rate = value(VALUE_REIMBURSEMENT, hour)
+    if config.comparison == COMPARISON_NONE and not reimbursement_rate:
+        return 0.0
     alternative = 0.0
     saving = -electricity * electricity_price
     computed = True
@@ -290,7 +295,7 @@ def _car_hour(
             hour,
             solar_saving(alternative_cost=alternative, cost=cost, saving=saving),
         )
-    reimbursement = electricity * (value(VALUE_REIMBURSEMENT, hour) or 0.0)
+    reimbursement = electricity * (reimbursement_rate or 0.0)
     add("reimbursement", hour, reimbursement)
     return saving + reimbursement
 
@@ -398,10 +403,19 @@ class ElectricityLensCoordinator(DataUpdateCoordinator[PaybackData]):
         for subentry_id, subentry in self.config_entry.subentries.items():
             config = CategoryConfig.from_data(subentry.subentry_type, subentry.data)
             state = CategoryState.from_dict(stored_categories.get(subentry_id, {}))
-            if state.heating != config.heating:
-                # Gas prices are per kWh, oil prices per litre: start over.
+            if (
+                state.heating != config.heating
+                or (
+                    state.comparison is not None
+                    and state.comparison != config.comparison
+                )
+                or (state.setup_at is not None and state.setup_at != config.setup_at)
+            ):
+                # A new comparison or reconfigured values start timelines over.
                 state.timelines = {}
-                state.heating = config.heating
+            state.heating = config.heating
+            state.comparison = config.comparison
+            state.setup_at = config.setup_at
             # Recomputing the household computes everything again.
             fingerprint = f"{config.fingerprint}:{CATEGORY_CALCULATION_VERSION}"
             if self.household.recompute is not None:
@@ -1112,7 +1126,6 @@ class ElectricityLensCoordinator(DataUpdateCoordinator[PaybackData]):
                     if key in (GRID_HOURS, GRID_CHEAP_HOURS, GRID_EXPENSIVE_HOURS)
                     else "kWh",
                     series,
-                    replace=False,
                 )
             await async_wait_recorder(self.hass)
             progress.next_hour = chunk_end
@@ -1310,6 +1323,15 @@ class ElectricityLensCoordinator(DataUpdateCoordinator[PaybackData]):
         replace: bool,
     ) -> None:
         """Write the computed hours to the category's statistics."""
+        if replace:
+            async_remove_statistics(
+                self.hass,
+                [
+                    statistic_id
+                    for statistic_id in await async_statistic_ids(self.hass)
+                    if statistic_category(statistic_id) == config.category
+                ],
+            )
         registry = er.async_get(self.hass)
         entity_id = registry.async_get_entity_id(
             Platform.SENSOR, DOMAIN, f"{subentry_id}_saving"
@@ -1327,7 +1349,6 @@ class ElectricityLensCoordinator(DataUpdateCoordinator[PaybackData]):
                 else f"{title} {text(figure)}",
                 units.get(figure, self.hass.config.currency),
                 history.get(figure, []),
-                replace=replace,
             )
         if (
             config.category == CATEGORY_HEAT_PUMP
@@ -1347,7 +1368,6 @@ class ElectricityLensCoordinator(DataUpdateCoordinator[PaybackData]):
                         f"{dev_name} {text(name)}",
                         self.hass.config.currency,
                         history.get(figure, []),
-                        replace=replace,
                     )
 
     def progress(self) -> int | None:

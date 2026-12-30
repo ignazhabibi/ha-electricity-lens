@@ -380,6 +380,167 @@ def test_comparison_keeps_the_past_of_cars_compared_as_before() -> None:
 
 
 @pytest.mark.usefixtures("energy")
+async def test_later_reimbursement_does_not_charge_past_hours_on_recompute(
+    hass: HomeAssistant, data_start: datetime
+) -> None:
+    """Adding reimbursement later never turns prior un-reimbursed hours negative."""
+    # Arrange: uncompared car without reimbursement, computed for initial hours.
+    entry = make_entry(
+        (
+            "wallbox",
+            {**WALLBOX_DATA, "comparison": "none", "before": {}, "current": {}},
+        )
+    )
+    await setup_entry(hass, entry)
+    subentry = next(iter(entry.subentries.values()))
+    assert hass.states.get("sensor.electric_car_saving") is None
+
+    # Act 1: enable reimbursement from the next full hour and recompute.
+    reimburse_from = (data_start + timedelta(hours=HOURS)).timestamp()
+    with patch(
+        "custom_components.electricity_lens.coordinator.next_full_hour",
+        return_value=reimburse_from,
+    ):
+        hass.config_entries.async_update_subentry(
+            entry,
+            subentry,
+            data={
+                **subentry.data,
+                "current": {"reimbursement": 0.45},
+                "recompute": reimburse_from,
+            },
+        )
+        await hass.async_block_till_done(wait_background_tasks=True)
+        await async_wait_recording_done(hass)
+
+    # Assert 1: prior hours had no reimbursement, so saving stays 0.0.
+    assert float(_state(hass, "sensor.electric_car_saving").state) == pytest.approx(0.0)
+    assert (
+        await statistic_sums(hass, "electricity_lens:wallbox_solar_saving", data_start)
+        == []
+    )
+
+    # Act 2: add two new hours starting at reimburse_from.
+    more = data_start + timedelta(hours=HOURS)
+    for statistic_id, per_hour in {
+        "sensor.grid_import": 1.0,
+        "sensor.grid_export": 0.5,
+        "sensor.solar": 2.0,
+        "sensor.wallbox": 1.0,
+    }.items():
+        import_hourly(
+            hass,
+            statistic_id,
+            more,
+            [per_hour, per_hour],
+            start_sum=COUNTED * per_hour,
+        )
+    await async_wait_recording_done(hass)
+    await entry.runtime_data.async_refresh()
+    await hass.async_block_till_done(wait_background_tasks=True)
+    await async_wait_recording_done(hass)
+
+    # Assert 2: only the two reimbursed hours contribute to saving.
+    expected = 2 * 1.0 * (0.45 - GRID_PRICE)
+    assert float(_state(hass, "sensor.electric_car_saving").state) == pytest.approx(
+        expected
+    )
+
+
+@pytest.mark.usefixtures("energy")
+async def test_reconfigure_removing_heat_meters_estimates_past_heat(
+    hass: HomeAssistant, data_start: datetime
+) -> None:
+    """Removing heat meters resets timelines so the entered COP covers the past."""
+    # Arrange: heat pump with a heat meter and no entered COP.
+    import_hourly(hass, "sensor.heat", data_start, [0.0] + [2.0] * (HOURS - 1))
+    await async_wait_recording_done(hass)
+    values = {"price": 0.10}
+    entry = make_entry(
+        (
+            "heat_pump",
+            {
+                **HEAT_PUMP_DATA,
+                "heat_meters": ["sensor.heat"],
+                "before": values,
+                "current": values,
+            },
+        )
+    )
+    await setup_entry(hass, entry)
+    subentry = next(iter(entry.subentries.values()))
+
+    # Act: reconfigure via meters to drop the heat meter and enter a COP.
+    result = await hass.config_entries.subentries.async_init(
+        (entry.entry_id, "heat_pump"),
+        context={"source": "reconfigure", "subentry_id": subentry.subentry_id},
+    )
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"], {"next_step_id": "meters"}
+    )
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"], {"meters": ["sensor.heat_pump"], "heating": "gas"}
+    )
+    await hass.config_entries.subentries.async_configure(
+        result["flow_id"], {"gas_price": 0.10, "scop": 4.0}
+    )
+    await hass.async_block_till_done(wait_background_tasks=True)
+    await async_wait_recording_done(hass)
+
+    # Assert: all past hours are estimated with COP 4.0 (not 0 kWh).
+    heat_sums = await statistic_sums(
+        hass, "electricity_lens:heat_pump_heat", data_start
+    )
+    assert heat_sums[-1] == pytest.approx(COUNTED * 0.5 * 4.0)
+    assert float(_state(hass, "sensor.heat_pump_saving").state) == pytest.approx(
+        COUNTED * HEAT_PUMP_PER_HOUR
+    )
+
+
+@pytest.mark.usefixtures("energy")
+async def test_reconfigure_car_comparison_none_to_combustion_computes_past(
+    hass: HomeAssistant, data_start: datetime
+) -> None:
+    """Switching a car from none to combustion clears old empty timelines."""
+    # Arrange: uncompared car with setup_at in the past.
+    entry = make_entry(
+        (
+            "wallbox",
+            {**WALLBOX_DATA, "comparison": "none", "before": {}, "current": {}},
+        )
+    )
+    await setup_entry(hass, entry)
+    subentry = next(iter(entry.subentries.values()))
+
+    # Act: reconfigure via meters to compare with a combustion car.
+    result = await hass.config_entries.subentries.async_init(
+        (entry.entry_id, "wallbox"),
+        context={"source": "reconfigure", "subentry_id": subentry.subentry_id},
+    )
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"], {"next_step_id": "meters"}
+    )
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"], {"meters": ["sensor.wallbox"], "comparison": "combustion"}
+    )
+    await hass.config_entries.subentries.async_configure(
+        result["flow_id"],
+        {
+            "ev_consumption": 20,
+            "combustion_consumption": 7,
+            "fuel_price": 1.80,
+        },
+    )
+    await hass.async_block_till_done(wait_background_tasks=True)
+    await async_wait_recording_done(hass)
+
+    # Assert: full past is computed with the entered combustion car values.
+    assert float(_state(hass, "sensor.electric_car_saving").state) == pytest.approx(
+        COUNTED * WALLBOX_PER_HOUR
+    )
+
+
+@pytest.mark.usefixtures("energy")
 async def test_new_hours_continue_the_history(
     hass: HomeAssistant, config_entry: MockConfigEntry, data_start: datetime
 ) -> None:

@@ -30,7 +30,7 @@ TEXTS: dict[str, dict[str, Any]] = {
         },
         "overview": {
             "title": "Electricity Lens",
-            "description": "Computes the consumption, electricity mix, and costs of your household and of each device. If you like, also what your solar panels, heat pump, and electric car have saved, and when they pay for themselves.\n\nFrom your energy dashboard:\n{grid} Grid import with electricity price\n{export} Feed-in\n{compensation} Feed-in compensation\n✓ Solar production: {solar} sources\n{battery} Battery\n✓ Individual devices: {devices}",
+            "description": "Computes the consumption, electricity mix, and costs of your household and of each device. If you like, also what your solar panels, heat pump, and electric car have saved, and when they pay for themselves.\n\nFrom your energy dashboard:\n{grid} Grid import with electricity price\n{export} Feed-in\n{compensation} Feed-in compensation\n{has_solar} Solar production: {solar} sources\n{battery} Battery\n{has_devices} Individual devices: {devices}",
             "no_devices": "Heat pump and electric car need individual devices in the [energy dashboard](/config/energy).",
             "no_solar": "Solar needs solar production in the [energy dashboard](/config/energy).",
             "household_only": "Without solar production and individual devices in the [energy dashboard](/config/energy), only the household is computed.",
@@ -153,7 +153,7 @@ TEXTS: dict[str, dict[str, Any]] = {
             ),
             "heat_meters": (
                 "Produced heat (optional)",
-                "Heat meters for the same parts as the electricity consumption",
+                "Heat meters for the same parts as the electricity consumption, in the same order",
             ),
             "heating": (
                 "Former heating",
@@ -302,6 +302,7 @@ TEXTS: dict[str, dict[str, Any]] = {
             "values_from": "The new values apply from {time}.",
             "recomputing": "It is being computed again. This usually takes less than a minute.",
             "investment_saved": "Saved. The purchase cost applies at once.",
+            "extra_cost_saved": "Saved. The extra cost applies at once.",
             "household_saved": "Saved. The standing charge applies from {time}.",
             "recomputing_all": "Everything is being computed again. With several years of data this can take a few minutes.",
         },
@@ -374,7 +375,7 @@ TEXTS: dict[str, dict[str, Any]] = {
         },
         "overview": {
             "title": "Electricity Lens",
-            "description": "Berechnet Verbrauch, Strommix und Kosten deines Haushalts und jedes Geräts. Wenn du möchtest, auch was PV-Anlage, Wärmepumpe und E-Auto gespart haben und wann sie sich bezahlt machen.\n\nAus deinem Energie-Dashboard:\n{grid} Netzbezug mit Strompreis\n{export} Einspeisung\n{compensation} Einspeisevergütung\n✓ PV-Erzeugung: {solar} Quellen\n{battery} Batterie\n✓ Einzelne Geräte: {devices}",
+            "description": "Berechnet Verbrauch, Strommix und Kosten deines Haushalts und jedes Geräts. Wenn du möchtest, auch was PV-Anlage, Wärmepumpe und E-Auto gespart haben und wann sie sich bezahlt machen.\n\nAus deinem Energie-Dashboard:\n{grid} Netzbezug mit Strompreis\n{export} Einspeisung\n{compensation} Einspeisevergütung\n{has_solar} PV-Erzeugung: {solar} Quellen\n{battery} Batterie\n{has_devices} Einzelne Geräte: {devices}",
             "no_devices": "Für Wärmepumpe und E-Auto fehlen einzelne Geräte im [Energie-Dashboard](/config/energy).",
             "no_solar": "Für die PV-Anlage fehlt die PV-Erzeugung im [Energie-Dashboard](/config/energy).",
             "household_only": "Ohne PV-Erzeugung und einzelne Geräte im [Energie-Dashboard](/config/energy) wird nur der Haushalt berechnet.",
@@ -497,7 +498,7 @@ TEXTS: dict[str, dict[str, Any]] = {
             ),
             "heat_meters": (
                 "Erzeugte Wärme (optional)",
-                "Wärmemengenzähler für dieselben Teile wie der Stromverbrauch",
+                "Wärmemengenzähler für dieselben Teile wie der Stromverbrauch, in derselben Reihenfolge",
             ),
             "heating": (
                 "Frühere Heizung",
@@ -646,6 +647,7 @@ TEXTS: dict[str, dict[str, Any]] = {
             "values_from": "Die neuen Werte gelten ab {time} Uhr.",
             "recomputing": "Wird neu berechnet. Das dauert meist unter einer Minute.",
             "investment_saved": "Gespeichert. Die Anschaffungskosten gelten sofort.",
+            "extra_cost_saved": "Gespeichert. Die Mehrkosten gelten sofort.",
             "household_saved": "Gespeichert. Der Grundpreis gilt ab {time} Uhr.",
             "recomputing_all": "Alles wird neu berechnet. Bei mehreren Jahren an Daten kann das ein paar Minuten dauern.",
         },
@@ -718,7 +720,7 @@ TEXTS: dict[str, dict[str, Any]] = {
         },
         "overview": {
             "title": "Electricity Lens",
-            "description": "Calcola consumo, mix elettrico e costi della casa e di ogni dispositivo. Se vuoi, anche quanto hanno fatto risparmiare pannelli solari, pompa di calore e auto elettrica, e quando si ripagano.\n\nDalla tua plancia energetica:\n{grid} Prelievo dalla rete con prezzo dell'elettricità\n{export} Immissione\n{compensation} Compenso di immissione\n✓ Produzione solare: {solar} fonti\n{battery} Batteria\n✓ Singoli dispositivi: {devices}",
+            "description": "Calcola consumo, mix elettrico e costi della casa e di ogni dispositivo. Se vuoi, anche quanto hanno fatto risparmiare pannelli solari, pompa di calore e auto elettrica, e quando si ripagano.\n\nDalla tua plancia energetica:\n{grid} Prelievo dalla rete con prezzo dell'elettricità\n{export} Immissione\n{compensation} Compenso di immissione\n{has_solar} Produzione solare: {solar} fonti\n{battery} Batteria\n{has_devices} Singoli dispositivi: {devices}",
             "no_devices": "Pompa di calore e auto elettrica richiedono singoli dispositivi nella [plancia energetica](/config/energy).",
             "no_solar": "Il solare richiede la produzione solare nella [plancia energetica](/config/energy).",
             "household_only": "Senza produzione solare e singoli dispositivi nella [plancia energetica](/config/energy) si calcola solo la casa.",
@@ -841,7 +843,7 @@ TEXTS: dict[str, dict[str, Any]] = {
             ),
             "heat_meters": (
                 "Calore prodotto (facoltativo)",
-                "Contatori di calore per le stesse parti del consumo elettrico",
+                "Contatori di calore per le stesse parti del consumo elettrico, nello stesso ordine",
             ),
             "heating": (
                 "Riscaldamento precedente",
@@ -990,6 +992,7 @@ TEXTS: dict[str, dict[str, Any]] = {
             "values_from": "I nuovi valori valgono dalle {time}.",
             "recomputing": "Il ricalcolo è in corso. Di solito richiede meno di un minuto.",
             "investment_saved": "Salvato. Il costo d'acquisto vale subito.",
+            "extra_cost_saved": "Salvato. Il costo in più vale subito.",
             "household_saved": "Salvato. La quota fissa vale dalle {time}.",
             "recomputing_all": "Si ricalcola tutto. Con diversi anni di dati può richiedere qualche minuto.",
         },
@@ -1367,6 +1370,7 @@ def build(t: dict[str, Any]) -> dict[str, Any]:
                         "recomputing",
                         "recomputing_all",
                         "investment_saved",
+                        "extra_cost_saved",
                     )
                 },
             }

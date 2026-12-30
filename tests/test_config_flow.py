@@ -113,8 +113,10 @@ async def test_full_setup(hass: HomeAssistant) -> None:
         "grid": "✓",
         "export": "✓",
         "compensation": "✓",
+        "has_solar": "✓",
         "solar": "1",
         "battery": "–",
+        "has_devices": "✓",
         "devices": "3",
     }
     # Nothing is preselected.
@@ -273,6 +275,9 @@ async def test_household_only_without_solar_and_devices(hass: HomeAssistant) -> 
         DOMAIN, context={"source": SOURCE_USER}
     )
     assert result["step_id"] == "user_household_only"
+    assert result["description_placeholders"] is not None
+    assert result["description_placeholders"]["has_solar"] == "–"
+    assert result["description_placeholders"]["has_devices"] == "–"
     assert _fields(result) == []
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
     assert result["step_id"] == "household"
@@ -899,6 +904,68 @@ async def test_scop_needed_without_heat_data(hass: HomeAssistant) -> None:
     ):
         needed = await async_scop_needed(hass, ["sensor.heat_pump"], ["sensor.heat"])
     assert needed == (True, None)
+
+
+async def test_scop_needed_with_multiple_heat_meters(
+    hass: HomeAssistant, data_start: datetime
+) -> None:
+    """Multiple heat meters require COP until the latest heat meter has data."""
+    late = data_start + timedelta(hours=3)
+    import_hourly(hass, "sensor.heat_pump", data_start, [0.0, 1.0, 1.0, 1.0, 1.0])
+    import_hourly(hass, "sensor.heat_a", data_start, [0.0, 4.0, 4.0, 4.0, 4.0])
+    import_hourly(hass, "sensor.heat_b", data_start, [0.0, 2.0, 2.0, 2.0, 2.0])
+    import_hourly(hass, "sensor.heat_late", late, [0.0, 2.0])
+    await async_wait_recording_done(hass)
+
+    assert await async_scop_needed(
+        hass, ["sensor.heat_pump"], ["sensor.heat_a", "sensor.heat_b"]
+    ) == (False, data_start.timestamp())
+    assert await async_scop_needed(
+        hass, ["sensor.heat_pump"], ["sensor.heat_a", "sensor.heat_late"]
+    ) == (True, late.timestamp())
+    assert await async_scop_needed(
+        hass, ["sensor.heat_pump"], ["sensor.heat_a", "sensor.heat_empty"]
+    ) == (True, None)
+
+
+async def test_reconfigure_meters_extra_cost_only_does_not_recompute(
+    hass: HomeAssistant,
+) -> None:
+    """Changing only the extra cost does not report a recomputation."""
+    entry = make_entry(("heat_pump", HEAT_PUMP_DATA))
+    await setup_entry(hass, entry)
+
+    result = await _reconfigure(hass, entry, "heat_pump", "meters")
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"],
+        {"meters": ["sensor.heat_pump"], "heating": "gas", "investment": 7500},
+    )
+
+    assert result["reason"] == "extra_cost_saved"
+    assert _data(entry, "heat_pump")["investment"] == 7500
+
+
+async def test_reconfigure_comparison_clears_investment_and_updates_setup_at(
+    hass: HomeAssistant,
+) -> None:
+    """Switching comparison drops removed investment and advances setup_at."""
+    entry = make_entry(("wallbox", {**WALLBOX_DATA, "investment": 5000}))
+    await setup_entry(hass, entry)
+
+    result = await _reconfigure(hass, entry, "wallbox", "meters")
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"], {**WALLBOX_METERS, "comparison": "none"}
+    )
+    assert result["step_id"] == "wallbox_values_none"
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"], {"reimbursement": 0.35}
+    )
+
+    assert result["reason"] == "recomputing"
+    data = _data(entry, "wallbox")
+    assert "investment" not in data
+    assert data["setup_at"] > 0
+    assert data["before"] == data["current"] == {"reimbursement": 0.35}
 
 
 async def test_add_pv_without_feed_in(hass: HomeAssistant) -> None:

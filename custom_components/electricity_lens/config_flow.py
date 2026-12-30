@@ -75,6 +75,7 @@ from .const import (
     VALUE_TARIFF,
 )
 from .coordinator import next_full_hour
+from .models import CategoryConfig
 from .sources import (
     EnergyInterfaceError,
     EnergySetup,
@@ -159,8 +160,10 @@ def overview_placeholders(setup: EnergySetup) -> dict[str, str]:
         "grid": "✓" if grid is not None else "–",
         "export": "✓" if exporting else "–",
         "compensation": "✓" if compensated else "–",
+        "has_solar": "✓" if setup.solar else "–",
         "solar": str(len(setup.solar)),
         "battery": "✓" if setup.batteries else "–",
+        "has_devices": "✓" if setup.devices else "–",
         "devices": str(len(setup.devices)),
     }
 
@@ -424,10 +427,15 @@ async def async_scop_needed(
     """Return whether heat must be estimated before heat data begins, and until when."""
     if not heat_meters:
         return True, None
-    heat_start = await async_first_hour(hass, heat_meters)
+    starts: list[float] = []
+    for meter in heat_meters:
+        if (start := await async_first_hour(hass, [meter])) is None:
+            return True, None
+        starts.append(start)
+    # Measured hours require every heat meter to report, so joint coverage
+    # begins only once the latest heat meter has data.
+    heat_start = max(starts)
     data_start = await async_first_hour(hass, meters)
-    if heat_start is None:
-        return True, None
     return data_start is not None and data_start + HOUR < heat_start, heat_start
 
 
@@ -822,8 +830,9 @@ class CategorySubentryFlow(ConfigSubentryFlow):
             data = {**self._data, CONF_BEFORE: before, CONF_CURRENT: values}
             if not reconfigure:
                 return await self._async_create(data)
-            subentry = self._get_reconfigure_subentry()
-            return self._async_save({**subentry.data, **data}, "recomputing", {})
+            return self._async_save(
+                {**data, CONF_SETUP_AT: next_full_hour()}, "recomputing", {}
+            )
         schema = values_schema(
             self.hass, category, heating, scop=self._scop, price_entity=True
         )
@@ -1052,7 +1061,13 @@ class CategorySubentryFlow(ConfigSubentryFlow):
             scop_missing = self._scop and not self._uses_scop(subentry.data)
             if compared_changed or scop_missing:
                 return await self._async_values_form(None, reconfigure=True)
-            return self._async_save(data, "recomputing", {})
+            recomputes = (
+                CategoryConfig.from_data(category, data).fingerprint
+                != CategoryConfig.from_data(category, subentry.data).fingerprint
+            )
+            return self._async_save(
+                data, "recomputing" if recomputes else "extra_cost_saved", {}
+            )
         schema = self.add_suggested_values_to_schema(
             meters_schema(
                 self.hass, category, self._setup, self._taken(subentry.subentry_id)
