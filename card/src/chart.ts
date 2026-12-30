@@ -123,8 +123,11 @@ const escape = (text: string) =>
     (c) => `&#${c.charCodeAt(0)};`
   );
 
+const safeColor = (color: string) =>
+  /^[#a-z0-9(),.%/\s-]+$/i.test(color.trim()) ? color.trim() : "";
+
 const marker = (color: string) =>
-  `<span style="display:inline-block;margin-inline-end:4px;border-radius:10px;width:10px;height:10px;background-color:${color}"></span>`;
+  `<span style="display:inline-block;margin-inline-end:4px;border-radius:10px;width:10px;height:10px;background-color:${escape(safeColor(color))}"></span>`;
 
 interface TooltipParam {
   dataIndex: number;
@@ -195,7 +198,8 @@ function stackedBars(series: ChartSeries[], slots: number[], stack: string, comp
     // As HA's energy graphs: the compared period paler, with a paler edge.
     color: withAlpha(item.color, compare ? 0x32 / 255 : 0x7f / 255),
     itemStyle: { borderColor: compare ? withAlpha(item.color, 0x7f / 255) : item.color },
-    data: item.values.map((value, i) => {
+    data: slots.map((slot, i) => {
+      const value = item.values[i] ?? null;
       const shown = visible(value);
       const outer =
         shown &&
@@ -206,7 +210,7 @@ function stackedBars(series: ChartSeries[], slots: number[], stack: string, comp
             return !visible(next) || Math.sign(next) !== Math.sign(value);
           });
       return {
-        value: [slots[i], shown ? value : value === null ? null : 0],
+        value: [slot, shown ? value : value === null ? null : 0],
         itemStyle: !shown
           ? { borderWidth: 0 }
           : outer
@@ -275,15 +279,24 @@ export function timeAxis(axis: TimeAxis): Record<string, unknown> {
  * example a heat pump's saving in a month of cheap gas: those bars stack
  * downwards. Series are told apart by their ids, never by their names. */
 export function barChart(chart: ChartInput) {
+  // Align compared values to the main period's slots so a longer compared
+  // period (such as January compared with February) never emits undefined slots.
+  const compareTrimmed = chart.compare && {
+    series: chart.compare.series.map((item) => ({ ...item, values: item.values.slice(0, chart.slots.length) })),
+    labels: chart.compare.labels.slice(0, chart.slots.length),
+  };
   // The legend names only what occurs: a series without a value in the
   // selection or the comparison, or a line without one, is left out.
   const shown = new Set(
-    [...chart.series, ...(chart.compare?.series ?? [])].filter((item) => occurs(item.values)).map((item) => item.id)
+    [...chart.series, ...(compareTrimmed?.series ?? [])].filter((item) => occurs(item.values)).map((item) => item.id)
   );
   const input: ChartInput = {
     ...chart,
     series: chart.series.filter((item) => shown.has(item.id)),
-    compare: chart.compare && { ...chart.compare, series: chart.compare.series.filter((item) => shown.has(item.id)) },
+    compare: compareTrimmed && {
+      ...compareTrimmed,
+      series: compareTrimmed.series.filter((item) => shown.has(item.id)),
+    },
     lines: (chart.lines ?? []).filter((line) => occurs(line.values)),
   };
   const lines = input.lines ?? [];
@@ -321,14 +334,14 @@ export function barChart(chart: ChartInput) {
     const shown = params.filter((p) => valueOf(p));
     if (!shown.length) return "";
     const rows = shown.map(
-      (p) => `${marker(String(p.color ?? ""))}${escape(p.seriesName ?? "")}: ${input.format(valueOf(p) ?? 0)}`
+      (p) => `${marker(String(p.color ?? ""))}${escape(p.seriesName ?? "")}: ${escape(input.format(valueOf(p) ?? 0))}`
     );
     const sum = shown
       .filter((p) => !excluded.has(p.seriesId ?? ""))
       .reduce((total, p) => total + (valueOf(p) ?? 0), 0);
     return (
       `<b>${escape(heading)}</b><br>${rows.join("<br>")}` +
-      (shown.length > 1 ? `<br><b>${escape(input.total)}: ${input.format(sum)}</b>` : "")
+      (shown.length > 1 ? `<br><b>${escape(input.total)}: ${escape(input.format(sum))}</b>` : "")
     );
   };
 
@@ -343,7 +356,7 @@ export function barChart(chart: ChartInput) {
       .filter((p) => isLine(p) && valueOf(p) !== null)
       .map(
         (p) =>
-          `${marker(String(p.color ?? ""))}${escape(p.seriesName ?? "")}: ${lineFormat.get(p.seriesId ?? "")?.(valueOf(p) ?? 0) ?? ""}`
+          `${marker(String(p.color ?? ""))}${escape(p.seriesName ?? "")}: ${escape(lineFormat.get(p.seriesId ?? "")?.(valueOf(p) ?? 0) ?? "")}`
       );
     const heading = input.labels[index] ?? "";
     const main = section(heading, list.filter((p) => !isLine(p) && !isCompared(p)));
@@ -607,7 +620,7 @@ export function shareChart(input: ShareChartInput) {
         const percent = p.value?.[3] ?? (compared ? comparePct[k] : pct[k]);
         element.innerHTML =
           `<b>${escape(item.name)}${compared && input.compared ? ` · ${escape(input.compared)}` : ""}</b>` +
-          `<br>${marker(item.color)}${input.format(value)} (${input.percent(percent)})`;
+          `<br>${marker(item.color)}${escape(input.format(value))} (${escape(input.percent(percent))})`;
         return element;
       },
     },

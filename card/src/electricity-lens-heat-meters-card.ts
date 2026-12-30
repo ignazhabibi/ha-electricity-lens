@@ -35,6 +35,11 @@ export class ElectricityLensHeatMetersCard extends PeriodSumsCard {
       : [];
   }
 
+  protected override _needsCategories(): boolean {
+    // New builds without a former heating have heat meters but no saving sensors.
+    return false;
+  }
+
   protected _ids(): string[] {
     return this._devices.flatMap((device) => [...(device.statistics.heat ?? []), ...(device.statistics.energy ?? [])]);
   }

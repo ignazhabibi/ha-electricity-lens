@@ -137,3 +137,50 @@ test("a nested category sub-meter is subtracted from its nearest measured parent
   assert.equal(flow.home, 10);
   assert.deepEqual(parts(flow.uses), { wallbox: 5, garage: 3, other: 2 });
 });
+
+test("incomplete live sensor groups are not silently treated as zero", () => {
+  const multi: FiguresInfo = {
+    calculating: false,
+    levels: { cheap: null, expensive: null },
+    power: {
+      grid: ["sensor.grid_a", "sensor.grid_b"],
+      solar: ["sensor.solar_a", "sensor.solar_b"],
+      battery: ["sensor.bat_a", "sensor.bat_b"],
+    },
+    areas: [
+      area("household", "household", []),
+      area("heat_pump", "category", ["sensor.hp_a", "sensor.hp_b"], ["sensor.hp_a_p", "sensor.hp_b_p"]),
+      area("other", "other", []),
+    ],
+  };
+
+  // Missing one grid, solar, or battery sensor makes the overall flow unavailable.
+  assert.equal(
+    flowOf({ "sensor.grid_a": 2, "sensor.solar_a": 1, "sensor.solar_b": 1, "sensor.bat_a": 0, "sensor.bat_b": 0 }, multi),
+    null
+  );
+  assert.equal(
+    flowOf({ "sensor.grid_a": 2, "sensor.grid_b": 1, "sensor.solar_a": 1, "sensor.bat_a": 0, "sensor.bat_b": 0 }, multi),
+    null
+  );
+  assert.equal(
+    flowOf({ "sensor.grid_a": 2, "sensor.grid_b": 1, "sensor.solar_a": 1, "sensor.solar_b": 1, "sensor.bat_a": 0 }, multi),
+    null
+  );
+
+  // All sources readable, but one of two consumer sensors missing: consumer is omitted into Other.
+  const complete = flowOf(
+    {
+      "sensor.grid_a": 2,
+      "sensor.grid_b": 1,
+      "sensor.solar_a": 1,
+      "sensor.solar_b": 1,
+      "sensor.bat_a": 0,
+      "sensor.bat_b": 0,
+      "sensor.hp_a_p": 1.5,
+    },
+    multi
+  )!;
+  assert.equal(complete.home, 5);
+  assert.deepEqual(parts(complete.uses), { other: 5 });
+});
