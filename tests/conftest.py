@@ -233,6 +233,14 @@ def to_v2_source(source: dict[str, Any]) -> dict[str, Any]:
     return converted
 
 
+_LEGACY_DEVICE_KEYS: dict[str, str] = {
+    "device_consumption": "electricity",
+    "device_consumption_gas": "gas",
+    "device_consumption_water": "water",
+    "device_consumption_heat": "heat",
+}
+
+
 def _to_v2_prefs(prefs: dict[str, Any]) -> dict[str, Any]:
     """Convert v1 energy preferences to Home Assistant 2027.1's v2 format."""
     converted: dict[str, Any] = {}
@@ -244,10 +252,11 @@ def _to_v2_prefs(prefs: dict[str, Any]) -> dict[str, Any]:
         ]
     if "devices" in prefs:
         converted["devices"] = prefs["devices"]
-    elif "device_consumption" in prefs:
+    elif any(key in prefs for key in _LEGACY_DEVICE_KEYS):
         converted["devices"] = [
-            {"resource": "electricity", **device}
-            for device in prefs["device_consumption"]
+            {"resource": resource, **device}
+            for key, resource in _LEGACY_DEVICE_KEYS.items()
+            for device in prefs.get(key, ())
         ]
     if "fixed_costs" in prefs:
         converted["fixed_costs"] = prefs["fixed_costs"]
