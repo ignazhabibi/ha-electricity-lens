@@ -200,11 +200,31 @@ def _grids_from_legacy(source: Mapping[str, Any]) -> list[GridSource]:
     return grids
 
 
+# Storage v2 (since Home Assistant 2027.1) tags sources with a resource and a role.
+_V2_ELECTRICITY_TYPES: dict[str, str] = {
+    "meter": "grid",
+    "production": "solar",
+    "storage": "battery",
+}
+
+
+def _source_kind(source: Mapping[str, Any], *, is_v2: bool) -> str | None:
+    """Return the electricity source kind for a v1 or v2 energy source."""
+    source_type: str = source["type"]
+    if not is_v2:
+        return source_type
+    if source["resource"] != "electricity":
+        return None
+    return _V2_ELECTRICITY_TYPES.get(source_type)
+
+
 def parse_preferences(prefs: Mapping[str, Any] | None) -> EnergySetup:
     """Turn the energy dashboard's preferences into an EnergySetup."""
     if prefs is None:
         return EnergySetup()
     try:
+        is_v2 = "sources" in prefs
+        raw_sources = prefs["sources"] if is_v2 else prefs["energy_sources"]
         grids: list[GridSource] = []
         solar: list[str] = []
         batteries: list[Battery] = []
@@ -213,8 +233,9 @@ def parse_preferences(prefs: Mapping[str, Any] | None) -> EnergySetup:
         # convention; for an inverted or a two-sensor setup it is a sensor
         # Home Assistant creates for this.
         power: dict[str, list[str]] = {"grid": [], "solar": [], "battery": []}
-        for source in prefs["energy_sources"]:
-            match source["type"]:
+        for source in raw_sources:
+            kind = _source_kind(source, is_v2=is_v2)
+            match kind:
                 case "grid" if "flow_from" in source:
                     grids.extend(_grids_from_legacy(source))
                     power["grid"].extend(
@@ -231,8 +252,17 @@ def parse_preferences(prefs: Mapping[str, Any] | None) -> EnergySetup:
                     batteries.append(_battery(source))
                 case _:
                     pass
-            if source["type"] in power and (rate := source.get("stat_rate")):
-                power[source["type"]].append(rate)
+            if kind in power and (rate := source.get("stat_rate")):
+                power[kind].append(rate)
+        raw_devices = (
+            [
+                device
+                for device in prefs["devices"]
+                if device["resource"] == "electricity"
+            ]
+            if is_v2
+            else prefs["device_consumption"]
+        )
         devices = tuple(
             DeviceMeter(
                 stat=device["stat_consumption"],
@@ -240,7 +270,7 @@ def parse_preferences(prefs: Mapping[str, Any] | None) -> EnergySetup:
                 included_in=device.get("included_in_stat"),
                 power=device.get("stat_rate"),
             )
-            for device in prefs["device_consumption"]
+            for device in raw_devices
         )
     except (KeyError, TypeError) as err:
         raise EnergyInterfaceError(

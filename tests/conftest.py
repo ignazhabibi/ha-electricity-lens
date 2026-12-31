@@ -8,7 +8,7 @@ from datetime import datetime, timedelta
 from typing import Any
 
 import pytest
-from homeassistant.components.energy.data import async_get_manager
+from homeassistant.components.energy.data import EnergyManager, async_get_manager
 from homeassistant.components.recorder import get_instance  # pyright: ignore[reportPrivateImportUsage]
 from homeassistant.components.recorder.models import (
     StatisticData,
@@ -209,6 +209,60 @@ async def statistic_sums(
     return [row["sum"] for row in rows.get(statistic_id, [])]  # pyright: ignore[reportReturnType, reportTypedDictNotRequiredAccess]
 
 
+USES_V2_ENERGY_STORAGE = "sources" in EnergyManager.default_preferences()
+
+_LEGACY_TO_V2_TYPE: dict[str, tuple[str, str]] = {
+    "grid": ("electricity", "meter"),
+    "solar": ("electricity", "production"),
+    "battery": ("electricity", "storage"),
+    "home": ("electricity", "home"),
+    "gas": ("gas", "meter"),
+    "water": ("water", "meter"),
+    "heat": ("heat", "meter"),
+}
+
+
+def to_v2_source(source: dict[str, Any]) -> dict[str, Any]:
+    """Convert a v1 energy source dict to Home Assistant 2027.1's v2 format."""
+    if "resource" in source:
+        return source
+    resource, source_type = _LEGACY_TO_V2_TYPE[source["type"]]
+    converted = {**source, "resource": resource, "type": source_type}
+    if "power_config" in converted:
+        converted["rate_config"] = converted.pop("power_config")
+    return converted
+
+
+_LEGACY_DEVICE_KEYS: dict[str, str] = {
+    "device_consumption": "electricity",
+    "device_consumption_gas": "gas",
+    "device_consumption_water": "water",
+    "device_consumption_heat": "heat",
+}
+
+
+def _to_v2_prefs(prefs: dict[str, Any]) -> dict[str, Any]:
+    """Convert v1 energy preferences to Home Assistant 2027.1's v2 format."""
+    converted: dict[str, Any] = {}
+    if "sources" in prefs:
+        converted["sources"] = prefs["sources"]
+    elif "energy_sources" in prefs:
+        converted["sources"] = [
+            to_v2_source(source) for source in prefs["energy_sources"]
+        ]
+    if "devices" in prefs:
+        converted["devices"] = prefs["devices"]
+    elif any(key in prefs for key in _LEGACY_DEVICE_KEYS):
+        converted["devices"] = [
+            {"resource": resource, **device}
+            for key, resource in _LEGACY_DEVICE_KEYS.items()
+            for device in prefs.get(key, ())
+        ]
+    if "fixed_costs" in prefs:
+        converted["fixed_costs"] = prefs["fixed_costs"]
+    return converted
+
+
 async def set_energy_prefs(hass: HomeAssistant, prefs: dict[str, Any]) -> None:
     """Configure the energy dashboard and wait until its sensors exist.
 
@@ -217,7 +271,8 @@ async def set_energy_prefs(hass: HomeAssistant, prefs: dict[str, Any]) -> None:
     timer of the entity registry behind.
     """
     manager = await async_get_manager(hass)
-    await manager.async_update(prefs)  # type: ignore[arg-type]
+    update = _to_v2_prefs(prefs) if USES_V2_ENERGY_STORAGE else prefs
+    await manager.async_update(update)  # type: ignore[arg-type]
     await hass.async_block_till_done()
 
 
