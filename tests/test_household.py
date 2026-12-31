@@ -490,7 +490,7 @@ async def test_fixed_costs_transition_is_seamless(
     before_total = await _total(hass, "grid_standing_charge", data_start)
     assert coordinator.household_state.standing_charge.points == [(0.0, 30.0)]
 
-    # Act: user adds an electricity fixed cost in Home Assistant's energy dashboard.
+    # Act: user adds static electricity fixed costs in Home Assistant's energy dashboard.
     await set_energy_prefs(
         hass,
         {
@@ -503,18 +503,60 @@ async def test_fixed_costs_transition_is_seamless(
                     "number_amount": 1.0,
                     "entity_amount": None,
                     "period": "day",
-                }
+                },
+                {
+                    "id": "monthly_fee",
+                    "resource": "electricity",
+                    "name": "Monthly fee",
+                    "number_amount": 12.0,
+                    "entity_amount": None,
+                    "period": "month",
+                },
+                {
+                    "id": "yearly_fee",
+                    "resource": "electricity",
+                    "name": "Yearly fee",
+                    "number_amount": 24.0,
+                    "entity_amount": None,
+                    "period": "year",
+                },
             ],
         },
     )
 
-    # Assert: past stays untouched, timeline switches to "energy" from next_full_hour.
+    # Assert: past stays untouched, timeline stores the static HA fixed costs'
+    # monthly equivalent from next_full_hour so even a recompute preserves them.
     points = coordinator.household_state.standing_charge.points
     assert len(points) == 2
     assert points[0] == (0.0, 30.0)
-    assert points[1][1] == STANDING_CHARGE_ENERGY
+    assert points[1][1] == pytest.approx(365 / 12 + 12.0 + 24.0 / 12)
     assert await _total(hass, "grid_standing_charge", data_start) == pytest.approx(
         before_total
+    )
+
+    # Act: adding an entity-based fixed cost switches the timeline to "energy".
+    hass.states.async_set(
+        "sensor.extra_fee", "10.0", {"unit_of_measurement": "EUR/month"}
+    )
+    await set_energy_prefs(
+        hass,
+        {
+            **PREFS,
+            "fixed_costs": [
+                {
+                    "id": "entity_fee",
+                    "resource": "electricity",
+                    "name": "Entity fee",
+                    "number_amount": None,
+                    "entity_amount": "sensor.extra_fee",
+                    "period": "month",
+                }
+            ],
+        },
+    )
+    await coordinator.async_refresh()
+    assert coordinator.household_state.standing_charge.points[-1][1] == (
+        STANDING_CHARGE_ENERGY
     )
 
     # Act: user removes the HA fixed cost again; falls back to the stored option.

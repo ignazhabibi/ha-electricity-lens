@@ -263,12 +263,27 @@ def _done(state: CategoryState | HouseholdState) -> float:
 STANDING_CHARGE_ENERGY = "energy"
 
 
+def _monthly_equivalent(fixed_cost: FixedCost) -> float:
+    """Return a static fixed cost converted to a monthly amount."""
+    assert fixed_cost.amount is not None
+    if fixed_cost.period == "day":
+        return fixed_cost.amount * 365 / 12
+    if fixed_cost.period == "year":
+        return fixed_cost.amount / 12
+    return fixed_cost.amount
+
+
 def _valid_fixed_cost_unit(hass: HomeAssistant, fixed_cost: FixedCost) -> bool:
-    """Return whether a fixed cost entity uses a unit Home Assistant accepts."""
-    if fixed_cost.entity is None:
+    """Return whether a fixed cost entity currently uses a unit HA accepts.
+
+    Matches EnergyFixedCostSensor._amount() in Home Assistant 2027.1, which
+    accepts the currency or currency/<period>.
+    """
+    if (
+        fixed_cost.entity is None
+        or (state := hass.states.get(fixed_cost.entity)) is None
+    ):
         return False
-    if (state := hass.states.get(fixed_cost.entity)) is None:
-        return True
     currency = hass.config.currency
     return state.attributes.get("unit_of_measurement") in (
         currency,
@@ -280,9 +295,11 @@ def _fixed_cost_entity_amount(
     hass: HomeAssistant, fixed_cost: FixedCost
 ) -> float | None:
     """Return the current amount of a fixed cost's entity, if valid."""
-    if fixed_cost.entity is None or not _valid_fixed_cost_unit(hass, fixed_cost):
+    if not _valid_fixed_cost_unit(hass, fixed_cost):
         return None
-    if (state := hass.states.get(fixed_cost.entity)) is None:
+    assert fixed_cost.entity is not None
+    state = hass.states.get(fixed_cost.entity)
+    if state is None:
         return None
     try:
         value = float(state.state)
@@ -650,12 +667,26 @@ class ElectricityLensCoordinator(DataUpdateCoordinator[PaybackData]):
         return self._results()
 
     def _sync_standing_charge(self, setup: EnergySetup) -> bool:
-        """Record whether the energy dashboard or options give the standing charge."""
-        value: float | str | None = (
-            STANDING_CHARGE_ENERGY
-            if setup.fixed_costs
-            else self.household.standing_charge
-        )
+        """Record whether the energy dashboard or options give the standing charge.
+
+        Once the energy dashboard configures electricity fixed costs, it is the
+        source of truth (even while an entity is temporarily unavailable, so a
+        restart never bounces back to a stale option; HA's own energy validation
+        flags misconfigured entities). Purely static HA fixed costs are stored
+        as their monthly equivalent so changes survive recomputes; entity-based
+        ones store STANDING_CHARGE_ENERGY and read hourly entity history.
+        """
+        if not setup.fixed_costs:
+            value: float | str | None = self.household.standing_charge
+        elif all(
+            fixed_cost.amount is not None and fixed_cost.entity is None
+            for fixed_cost in setup.fixed_costs
+        ):
+            value = sum(
+                _monthly_equivalent(fixed_cost) for fixed_cost in setup.fixed_costs
+            )
+        else:
+            value = STANDING_CHARGE_ENERGY
         return self.household_state.standing_charge.set(value, next_full_hour())
 
     async def _async_update_last_year(self) -> None:
