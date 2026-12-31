@@ -1,0 +1,35 @@
+name: Home Assistant Beta
+
+env:
+  PYTHON_VERSION: "3.14"
+
+on:
+  schedule:
+    - cron: "0 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ha-beta:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v7
+    - uses: actions/setup-python@v7
+      with:
+        python-version: ${{ env.PYTHON_VERSION }}
+    # uv installs Home Assistant and its test stack faster than pip, and caches it.
+    - uses: astral-sh/setup-uv@v10.4.2
+    - name: Install
+      shell: bash
+      run: |
+        LATEST=$(uv pip compile --prerelease=allow - <<< 'pytest-homeassistant' | awk -F'==' '$1 == "pytest-homeassistant" {print $2}')
+        test -n "$LATEST"
+        uv pip install --system --override <(printf 'pytest-homeassistant[bluetooth]==%s\nhome-assistant-frontend\n' "$LATEST") '.[dev]'
+        python -c "import homeassistant.const as c, importlib.metadata as m; print('Home Assistant:', c.__version__, '| pytest-homeassistant:', m.version('pytest-homeassistant'), '| frontend:', m.version('home-assistant-frontend'))"
+    - name: Type check
+      run: python -m pyright --pythonpath "$(which python)"
+    - name: Test
+      if: ${{ !cancelled() }}
+      run: python -m pytest -q -n auto
