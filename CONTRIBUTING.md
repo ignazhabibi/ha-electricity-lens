@@ -37,7 +37,9 @@ and regenerates the translations and the card. It also checks that:
   version.
 
 CI runs the same gate, and validates the integration with Home Assistant's
-`hassfest` and the HACS action.
+`hassfest` and the HACS action. A separate scheduled workflow (`ha-beta.yml`)
+runs Pyright and pytest daily against the latest Home Assistant pre-release so
+upcoming breaking changes surface during the beta cycle.
 
 ## Generated Files
 
