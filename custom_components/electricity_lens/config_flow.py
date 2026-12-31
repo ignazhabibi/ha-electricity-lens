@@ -495,6 +495,9 @@ class ElectricityLensConfigFlow(ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             chosen = user_input.get(CONF_CATEGORIES, [])
             self._pending = [category for category in CATEGORIES if category in chosen]
+            # HA's energy dashboard is the source of truth once it has fixed costs.
+            if self._setup.fixed_costs:
+                return await self._async_next_category()
             return await self.async_step_household()
 
         fields: dict[Any, Any] = {}
@@ -1111,6 +1114,13 @@ class HouseholdOptionsFlow(OptionsFlow):
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         """Ask what to change."""
+        try:
+            setup = await async_get_energy_setup(self.hass)
+        except EnergyInterfaceError:
+            setup = EnergySetup()
+        # HA's energy dashboard is the source of truth once it has fixed costs.
+        if setup.fixed_costs:
+            return await self.async_step_recompute()
         return self.async_show_menu(
             step_id="init", menu_options=["household", "recompute"]
         )

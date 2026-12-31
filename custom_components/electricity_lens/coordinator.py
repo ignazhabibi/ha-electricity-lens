@@ -99,6 +99,7 @@ from .sources import (
     DeviceMeter,
     EnergyInterfaceError,
     EnergySetup,
+    FixedCost,
     GridSource,
     async_best_day,
     async_change,
@@ -259,12 +260,85 @@ def _done(state: CategoryState | HouseholdState) -> float:
     return min(max((state.next_hour - start) / span, 0.0), 1.0)
 
 
-def _standing_charge(state: HouseholdState, hour: float) -> float:
-    """Return the standing charge of an hour: its day's share."""
-    monthly = state.standing_charge.value_at(hour)
-    if not isinstance(monthly, int | float):
+STANDING_CHARGE_ENERGY = "energy"
+
+
+def _monthly_equivalent(fixed_cost: FixedCost) -> float:
+    """Return a static fixed cost converted to a monthly amount."""
+    assert fixed_cost.amount is not None
+    if fixed_cost.period == "day":
+        return fixed_cost.amount * 365 / 12
+    if fixed_cost.period == "year":
+        return fixed_cost.amount / 12
+    return fixed_cost.amount
+
+
+def _valid_fixed_cost_unit(hass: HomeAssistant, fixed_cost: FixedCost) -> bool:
+    """Return whether a fixed cost entity currently uses a unit HA accepts.
+
+    Matches EnergyFixedCostSensor._amount() in Home Assistant 2027.1, which
+    accepts the currency or currency/<period>.
+    """
+    if (
+        fixed_cost.entity is None
+        or (state := hass.states.get(fixed_cost.entity)) is None
+    ):
+        return False
+    currency = hass.config.currency
+    return state.attributes.get("unit_of_measurement") in (
+        currency,
+        f"{currency}/{fixed_cost.period}",
+    )
+
+
+def _fixed_cost_entity_amount(
+    hass: HomeAssistant, fixed_cost: FixedCost
+) -> float | None:
+    """Return the current amount of a fixed cost's entity, if valid."""
+    if not _valid_fixed_cost_unit(hass, fixed_cost):
+        return None
+    assert fixed_cost.entity is not None
+    state = hass.states.get(fixed_cost.entity)
+    if state is None:
+        return None
+    try:
+        value = float(state.state)
+    except ValueError:
+        return None
+    return value if math.isfinite(value) else None
+
+
+def _standing_charge(
+    state: HouseholdState,
+    hour: float,
+    *,
+    setup: EnergySetup | None = None,
+    entity_values: Mapping[str, Mapping[float, float]] | None = None,
+    fallback: Mapping[FixedCost, float | None] | None = None,
+    valid_fixed_costs: Collection[FixedCost] = (),
+) -> float:
+    """Return the standing charge of an hour from options or the energy dashboard."""
+    entry = state.standing_charge.value_at(hour)
+    time_zone = dt_util.get_default_time_zone()
+    if isinstance(entry, int | float):
+        return standing_charge_share(entry, hour, time_zone)
+    if entry != STANDING_CHARGE_ENERGY or setup is None:
         return 0.0
-    return standing_charge_share(monthly, hour, dt_util.get_default_time_zone())
+    total = 0.0
+    for fixed_cost in setup.fixed_costs:
+        if fixed_cost.amount is not None:
+            amount: float | None = fixed_cost.amount
+        elif fixed_cost in valid_fixed_costs and fixed_cost.entity is not None:
+            amount = (entity_values or {}).get(fixed_cost.entity, {}).get(hour)
+            if amount is None and fallback is not None:
+                amount = fallback.get(fixed_cost)
+        else:
+            amount = None
+        if amount is not None:
+            total += standing_charge_share(
+                amount, hour, time_zone, period=fixed_cost.period
+            )
+    return total
 
 
 def _number(hass: HomeAssistant, entity_id: str | None) -> float | None:
@@ -462,9 +536,6 @@ class ElectricityLensCoordinator(DataUpdateCoordinator[PaybackData]):
         stored_categories: dict[str, Any] = stored.get("categories", {})
         valid_from = next_full_hour()
         self.household_state = HouseholdState.from_dict(stored.get("household", {}))
-        self.household_state.standing_charge.set(
-            self.household.standing_charge, valid_from
-        )
         for subentry_id, subentry in self.config_entry.subentries.items():
             config = CategoryConfig.from_data(subentry.subentry_type, subentry.data)
             state = CategoryState.from_dict(stored_categories.get(subentry_id, {}))
@@ -549,6 +620,8 @@ class ElectricityLensCoordinator(DataUpdateCoordinator[PaybackData]):
                 translation_placeholders={"error": str(err)},
             ) from err
         ir.async_delete_issue(self.hass, DOMAIN, ISSUE_ENERGY_INTERFACE)
+        if self._sync_standing_charge(setup):
+            await self._async_save()
         self.forecast = await async_solar_forecast(self.hass, setup.forecasts)
         if setup.forecasts:
             await self._async_update_best_solar_day(setup.solar)
@@ -592,6 +665,29 @@ class ElectricityLensCoordinator(DataUpdateCoordinator[PaybackData]):
         await self._async_save()
         await self._async_update_last_year()
         return self._results()
+
+    def _sync_standing_charge(self, setup: EnergySetup) -> bool:
+        """Record whether the energy dashboard or options give the standing charge.
+
+        Once the energy dashboard configures electricity fixed costs, it is the
+        source of truth (even while an entity is temporarily unavailable, so a
+        restart never bounces back to a stale option; HA's own energy validation
+        flags misconfigured entities). Purely static HA fixed costs are stored
+        as their monthly equivalent so changes survive recomputes; entity-based
+        ones store STANDING_CHARGE_ENERGY and read hourly entity history.
+        """
+        if not setup.fixed_costs:
+            value: float | str | None = self.household.standing_charge
+        elif all(
+            fixed_cost.amount is not None and fixed_cost.entity is None
+            for fixed_cost in setup.fixed_costs
+        ):
+            value = sum(
+                _monthly_equivalent(fixed_cost) for fixed_cost in setup.fixed_costs
+            )
+        else:
+            value = STANDING_CHARGE_ENERGY
+        return self.household_state.standing_charge.set(value, next_full_hour())
 
     async def _async_update_last_year(self) -> None:
         """Read what each category saved in the twelve months before its next hour.
@@ -1296,6 +1392,20 @@ class ElectricityLensCoordinator(DataUpdateCoordinator[PaybackData]):
                 for entity in (grid.price_entity, grid.export_price_entity)
                 if entity is not None
             }
+        valid_fixed_costs = {
+            fixed_cost
+            for fixed_cost in setup.fixed_costs
+            if _valid_fixed_cost_unit(self.hass, fixed_cost)
+        }
+        values |= {
+            fixed_cost.entity
+            for fixed_cost in valid_fixed_costs
+            if fixed_cost.entity is not None
+        }
+        fixed_cost_fallback = {
+            fixed_cost: _fixed_cost_entity_amount(self.hass, fixed_cost)
+            for fixed_cost in valid_fixed_costs
+        }
         changes = _without_resets(
             self.hass, setup, await async_hourly_changes(self.hass, sums, start, end)
         )
@@ -1392,7 +1502,14 @@ class ElectricityLensCoordinator(DataUpdateCoordinator[PaybackData]):
                     exported[stat] * (rates[index] or 0.0)
                     for stat, rates in export_prices.items()
                 ),
-                standing_charge=_standing_charge(state, hour),
+                standing_charge=_standing_charge(
+                    state,
+                    hour,
+                    setup=setup,
+                    entity_values=entity_values,
+                    fallback=fixed_cost_fallback,
+                    valid_fixed_costs=valid_fixed_costs,
+                ),
                 tariffs=tariffs,
                 level=level,
                 hour_level=hour_level,

@@ -813,6 +813,19 @@ def test_standing_charge_share() -> None:
         for index in range(31 * 24)
     )
     assert bill == pytest.approx(0.400537 * 1.19 * 31, abs=0.005)
+    # Daily and yearly periods spread evenly across the local day's hours too.
+    assert standing_charge_share(24.0, february, berlin, period="day") == pytest.approx(
+        1.0
+    )
+    assert standing_charge_share(24.0, spring, berlin, period="day") == pytest.approx(
+        24 / 23
+    )
+    assert standing_charge_share(
+        365 * 24.0, july, berlin, period="year"
+    ) == pytest.approx(1.0)
+    assert standing_charge_share(
+        12 * 14.50, february, berlin, period="year"
+    ) == pytest.approx(standing_charge_share(14.50, february, berlin, period="month"))
 
 
 def test_estimated_heat() -> None:
