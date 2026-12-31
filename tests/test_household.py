@@ -26,6 +26,7 @@ from .conftest import (
     PREFS,
     PV_DATA,
     PV_PER_HOUR,
+    USES_V2_ENERGY_STORAGE,
     WALLBOX_DATA,
     import_hourly,
     import_hourly_mean,
@@ -33,6 +34,7 @@ from .conftest import (
     set_energy_prefs,
     setup_entry,
     statistic_sums,
+    to_v2_source,
 )
 
 COUNTED = HOURS - 1
@@ -482,7 +484,7 @@ async def test_battery_charged_from_the_grid_gives_grid_power(
         "stat_energy_from_grid": "sensor.grid_to_battery",
         "stat_energy_to_home": "sensor.battery_to_home",
     }
-    BATTERY_SOURCE_SCHEMA(battery)
+    BATTERY_SOURCE_SCHEMA(to_v2_source(battery) if USES_V2_ENERGY_STORAGE else battery)
     await set_energy_prefs(
         hass, {**PREFS, "energy_sources": [*PREFS["energy_sources"], battery]}
     )

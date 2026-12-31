@@ -39,7 +39,13 @@ from custom_components.electricity_lens.sources import (
     price_per_kwh_factor,
 )
 
-from .conftest import PREFS, import_hourly, import_hourly_mean
+from .conftest import (
+    PREFS,
+    USES_V2_ENERGY_STORAGE,
+    import_hourly,
+    import_hourly_mean,
+    to_v2_source,
+)
 
 
 def test_parse_unified_grid() -> None:
@@ -133,7 +139,7 @@ def test_parse_battery_per_direction() -> None:
         "stat_rate": "sensor.energy_battery_net_power",
     }
     # The energy dashboard itself accepts it.
-    BATTERY_SOURCE_SCHEMA(battery)
+    BATTERY_SOURCE_SCHEMA(to_v2_source(battery) if USES_V2_ENERGY_STORAGE else battery)
     setup = parse_preferences(
         {**PREFS, "energy_sources": [*PREFS["energy_sources"], battery]}
     )
@@ -211,11 +217,117 @@ def test_parse_legacy_grid_power() -> None:
     assert setup.grid_power == ("sensor.grid_power",)
 
 
+def test_parse_storage_v2() -> None:
+    """Since Home Assistant 2027.1 preferences use resource-tagged sources and devices."""
+    # Arrange: storage v2.1 preferences with electricity and non-electricity resources.
+    prefs = {
+        "sources": [
+            {
+                "resource": "electricity",
+                "type": "meter",
+                "stat_energy_from": "sensor.grid_import",
+                "stat_energy_to": "sensor.grid_export",
+                "stat_cost": None,
+                "stat_compensation": None,
+                "entity_energy_price": None,
+                "number_energy_price": 0.30,
+                "entity_energy_price_export": None,
+                "number_energy_price_export": 0.08,
+                "stat_rate": "sensor.grid_power",
+                "name": "Main grid",
+            },
+            {
+                "resource": "electricity",
+                "type": "production",
+                "stat_energy_from": "sensor.solar",
+                "stat_rate": "sensor.solar_power",
+                "config_entry_solar_forecast": ["fc_roof"],
+            },
+            {
+                "resource": "electricity",
+                "type": "storage",
+                "stat_energy_from": "sensor.battery_out",
+                "stat_energy_to": "sensor.battery_in",
+                "stat_rate": "sensor.battery_power",
+            },
+            {
+                "resource": "electricity",
+                "type": "home",
+                "stat_energy_to": "sensor.home_total",
+                "stat_rate": "sensor.home_power",
+            },
+            {
+                "resource": "gas",
+                "type": "meter",
+                "stat_energy_from": "sensor.gas",
+                "stat_rate": "sensor.gas_flow",
+            },
+            {
+                "resource": "heat",
+                "type": "meter",
+                "stat_energy_from": "sensor.district_heat",
+                "stat_rate": "sensor.heat_power",
+            },
+        ],
+        "devices": [
+            {
+                "resource": "electricity",
+                "stat_consumption": "sensor.heat_pump",
+                "name": "Heat pump",
+                "stat_rate": "sensor.hp_power",
+            },
+            {
+                "resource": "electricity",
+                "stat_consumption": "sensor.hp_compressor",
+                "included_in_stat": "sensor.heat_pump",
+            },
+            {"resource": "gas", "stat_consumption": "sensor.gas_boiler"},
+            {"resource": "heat", "stat_consumption": "sensor.radiators"},
+            {"resource": "water", "stat_consumption": "sensor.garden_tap"},
+        ],
+        "fixed_costs": [],
+    }
+
+    # Act
+    setup = parse_preferences(prefs)
+
+    # Assert: only electricity sources and devices are included.
+    grid = setup.grid()
+    assert grid is not None
+    assert grid.import_stat == "sensor.grid_import"
+    assert grid.export_stat == "sensor.grid_export"
+    assert grid.price == 0.30
+    assert grid.export_price == 0.08
+    assert grid.name == "Main grid"
+    assert setup.solar == ("sensor.solar",)
+    assert setup.forecasts == ("fc_roof",)
+    assert setup.batteries == (
+        Battery(discharge_stat="sensor.battery_out", charge_stat="sensor.battery_in"),
+    )
+    assert setup.grid_power == ("sensor.grid_power",)
+    assert setup.solar_power == ("sensor.solar_power",)
+    assert setup.battery_power == ("sensor.battery_power",)
+    assert [device.stat for device in setup.devices] == [
+        "sensor.heat_pump",
+        "sensor.hp_compressor",
+    ]
+    assert setup.devices[0].power == "sensor.hp_power"
+    assert setup.devices[1].included_in == "sensor.heat_pump"
+
+
 def test_parse_errors() -> None:
     """An unexpected format raises instead of guessing."""
     assert parse_preferences(None) == EnergySetup()
     with pytest.raises(EnergyInterfaceError):
         parse_preferences({"energy_sources": [{"type": "solar"}]})
+    with pytest.raises(EnergyInterfaceError):
+        parse_preferences({"sources": []})
+    with pytest.raises(EnergyInterfaceError):
+        parse_preferences({"sources": [{"type": "meter"}], "devices": []})
+    with pytest.raises(EnergyInterfaceError):
+        parse_preferences(
+            {"sources": [], "devices": [{"stat_consumption": "sensor.hp"}]}
+        )
 
 
 def test_grid_selection() -> None:
