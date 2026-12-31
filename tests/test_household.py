@@ -15,7 +15,11 @@ from pytest_homeassistant.components.recorder.common import (
     async_wait_recording_done,
 )
 
-from custom_components.electricity_lens.coordinator import _standing_charge
+from custom_components.electricity_lens.calculation import standing_charge_share
+from custom_components.electricity_lens.coordinator import (
+    STANDING_CHARGE_ENERGY,
+    _standing_charge,
+)
 from custom_components.electricity_lens.models import HouseholdState
 
 from .conftest import (
@@ -356,6 +360,169 @@ async def test_standing_charge(hass: HomeAssistant, data_start: datetime) -> Non
     assert await _total(hass, "household_cost", data_start) == pytest.approx(
         COUNTED * CONSUMPTION * KWH_PRICE
     )
+
+
+@pytest.mark.usefixtures("energy")
+async def test_energy_dashboard_fixed_costs(
+    hass: HomeAssistant, data_start: datetime
+) -> None:
+    """Electricity fixed costs from the energy dashboard are summed and spread by day."""
+    # Arrange: multiple electricity fixed costs (fixed day/year, entity month,
+    # entity with wrong unit, entity unavailable) plus a gas fixed cost to ignore.
+    hass.states.async_set(
+        "sensor.standing_fee", "15.0", {"unit_of_measurement": "EUR/month"}
+    )
+    hass.states.async_set(
+        "sensor.wrong_unit_fee", "99.0", {"unit_of_measurement": "EUR/day"}
+    )
+    hass.states.async_set(
+        "sensor.broken_fee", "unknown", {"unit_of_measurement": "EUR/month"}
+    )
+    import_hourly_mean(
+        hass,
+        "sensor.standing_fee",
+        data_start,
+        [12.0] * (HOURS // 2) + [18.0] * (HOURS - HOURS // 2),
+        unit="EUR/month",
+    )
+    await async_wait_recording_done(hass)
+    hass.states.async_set(
+        "input_number.meter_fee", "20.0", {"unit_of_measurement": "EUR"}
+    )
+    await set_energy_prefs(
+        hass,
+        {
+            **PREFS,
+            "fixed_costs": [
+                {
+                    "id": "daily_fee",
+                    "resource": "electricity",
+                    "name": "Daily fee",
+                    "number_amount": 0.50,
+                    "entity_amount": None,
+                    "period": "day",
+                },
+                {
+                    "id": "monthly_entity",
+                    "resource": "electricity",
+                    "name": "Monthly fee",
+                    "number_amount": None,
+                    "entity_amount": "sensor.standing_fee",
+                    "period": "month",
+                },
+                {
+                    "id": "yearly_helper",
+                    "resource": "electricity",
+                    "name": "Meter fee",
+                    "number_amount": None,
+                    "entity_amount": "input_number.meter_fee",
+                    "period": "year",
+                },
+                {
+                    "id": "wrong_unit",
+                    "resource": "electricity",
+                    "name": "Wrong unit",
+                    "number_amount": None,
+                    "entity_amount": "sensor.wrong_unit_fee",
+                    "period": "month",
+                },
+                {
+                    "id": "unavailable_fee",
+                    "resource": "electricity",
+                    "name": "Broken",
+                    "number_amount": None,
+                    "entity_amount": "sensor.broken_fee",
+                    "period": "month",
+                },
+                {
+                    "id": "missing_fee",
+                    "resource": "electricity",
+                    "name": "Missing",
+                    "number_amount": None,
+                    "entity_amount": "sensor.does_not_exist",
+                    "period": "month",
+                },
+                {
+                    "id": "gas_fee",
+                    "resource": "gas",
+                    "name": "Gas fee",
+                    "number_amount": 50.0,
+                    "entity_amount": None,
+                    "period": "month",
+                },
+            ],
+        },
+    )
+
+    # Act: setup with no standing_charge option; HA fixed costs apply from the start.
+    entry = make_entry()
+    await setup_entry(hass, entry)
+
+    # Assert: daily, historical entity monthly, and fallback yearly helper sum cleanly.
+    tz = data_start.tzinfo
+    assert tz is not None
+    expected = 0.0
+    for index in range(HOURS):
+        hour = (data_start + timedelta(hours=index)).timestamp()
+        monthly = 12.0 if index < HOURS // 2 else 18.0
+        expected += (
+            standing_charge_share(0.50, hour, tz, period="day")
+            + standing_charge_share(monthly, hour, tz, period="month")
+            + standing_charge_share(20.0, hour, tz, period="year")
+        )
+    assert entry.runtime_data.household_state.standing_charge.points == [
+        (0.0, STANDING_CHARGE_ENERGY)
+    ]
+    assert await _total(hass, "grid_standing_charge", data_start) == pytest.approx(
+        expected
+    )
+
+
+@pytest.mark.usefixtures("energy")
+async def test_fixed_costs_transition_is_seamless(
+    hass: HomeAssistant, data_start: datetime
+) -> None:
+    """Switching to and from energy dashboard fixed costs preserves history without double counting."""
+    # Arrange: existing household using Electricity Lens's standing charge option.
+    entry = make_entry(options={"standing_charge": 30})
+    await setup_entry(hass, entry)
+    coordinator = entry.runtime_data
+    before_total = await _total(hass, "grid_standing_charge", data_start)
+    assert coordinator.household_state.standing_charge.points == [(0.0, 30.0)]
+
+    # Act: user adds an electricity fixed cost in Home Assistant's energy dashboard.
+    await set_energy_prefs(
+        hass,
+        {
+            **PREFS,
+            "fixed_costs": [
+                {
+                    "id": "base_fee",
+                    "resource": "electricity",
+                    "name": "Base fee",
+                    "number_amount": 1.0,
+                    "entity_amount": None,
+                    "period": "day",
+                }
+            ],
+        },
+    )
+
+    # Assert: past stays untouched, timeline switches to "energy" from next_full_hour.
+    points = coordinator.household_state.standing_charge.points
+    assert len(points) == 2
+    assert points[0] == (0.0, 30.0)
+    assert points[1][1] == STANDING_CHARGE_ENERGY
+    assert await _total(hass, "grid_standing_charge", data_start) == pytest.approx(
+        before_total
+    )
+
+    # Act: user removes the HA fixed cost again; falls back to the stored option.
+    await set_energy_prefs(hass, {**PREFS, "fixed_costs": []})
+    await coordinator.async_refresh()
+
+    # Assert: timeline records the fallback back to 30.0 without double counting.
+    assert coordinator.household_state.standing_charge.points[-1][1] == 30.0
 
 
 @pytest.mark.usefixtures("energy")

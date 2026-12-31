@@ -22,6 +22,7 @@ from custom_components.electricity_lens.sources import (
     Battery,
     EnergyInterfaceError,
     EnergySetup,
+    FixedCost,
     GridSource,
     _hourly_steps,
     async_best_day,
@@ -285,13 +286,38 @@ def test_parse_storage_v2() -> None:
             {"resource": "heat", "stat_consumption": "sensor.radiators"},
             {"resource": "water", "stat_consumption": "sensor.garden_tap"},
         ],
-        "fixed_costs": [],
+        "fixed_costs": [
+            {
+                "id": "base_fee",
+                "resource": "electricity",
+                "name": "Standing charge",
+                "number_amount": 0.5,
+                "entity_amount": None,
+                "period": "day",
+            },
+            {
+                "id": "meter_fee",
+                "resource": "electricity",
+                "name": "Meter fee",
+                "number_amount": None,
+                "entity_amount": "sensor.meter_fee",
+                "period": "year",
+            },
+            {
+                "id": "gas_fee",
+                "resource": "gas",
+                "name": "Gas standing charge",
+                "number_amount": 12.0,
+                "entity_amount": None,
+                "period": "month",
+            },
+        ],
     }
 
     # Act
     setup = parse_preferences(prefs)
 
-    # Assert: only electricity sources and devices are included.
+    # Assert: only electricity sources, devices, and fixed costs are included.
     grid = setup.grid()
     assert grid is not None
     assert grid.import_stat == "sensor.grid_import"
@@ -313,6 +339,39 @@ def test_parse_storage_v2() -> None:
     ]
     assert setup.devices[0].power == "sensor.hp_power"
     assert setup.devices[1].included_in == "sensor.heat_pump"
+    assert setup.fixed_costs == (
+        FixedCost(period="day", amount=0.5),
+        FixedCost(period="year", entity="sensor.meter_fee"),
+    )
+
+
+def test_parse_legacy_fixed_costs() -> None:
+    """Pre-v2 fixed costs tagged by type are mapped to electricity only."""
+    setup = parse_preferences(
+        {
+            "energy_sources": [],
+            "device_consumption": [],
+            "fixed_costs": [
+                {
+                    "id": "grid_fee",
+                    "type": "grid",
+                    "name": "Standing charge",
+                    "number_amount": 15.0,
+                    "entity_amount": None,
+                    "period": "month",
+                },
+                {
+                    "id": "water_fee",
+                    "type": "water",
+                    "name": "Water fee",
+                    "number_amount": 8.0,
+                    "entity_amount": None,
+                    "period": "month",
+                },
+            ],
+        }
+    )
+    assert setup.fixed_costs == (FixedCost(period="month", amount=15.0),)
 
 
 def test_parse_errors() -> None:
@@ -327,6 +386,23 @@ def test_parse_errors() -> None:
     with pytest.raises(EnergyInterfaceError):
         parse_preferences(
             {"sources": [], "devices": [{"stat_consumption": "sensor.hp"}]}
+        )
+    with pytest.raises(EnergyInterfaceError):
+        parse_preferences(
+            {
+                "sources": [],
+                "devices": [],
+                "fixed_costs": [
+                    {
+                        "id": "bad",
+                        "resource": "electricity",
+                        "name": "Bad period",
+                        "number_amount": 5.0,
+                        "entity_amount": None,
+                        "period": "week",
+                    }
+                ],
+            }
         )
 
 

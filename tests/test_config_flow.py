@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+from collections.abc import AsyncIterator
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from unittest.mock import patch
@@ -31,6 +32,7 @@ from .conftest import (
     HEAT_PUMP_DATA,
     PREFS,
     PV_DATA,
+    USES_V2_ENERGY_STORAGE,
     WALLBOX_DATA,
     import_hourly,
     make_entry,
@@ -57,11 +59,14 @@ WALLBOX_VALUES: dict[str, Any] = {
 
 
 @pytest.fixture(autouse=True)
-async def energy_prefs(hass: HomeAssistant) -> None:
+async def energy_prefs(hass: HomeAssistant) -> AsyncIterator[None]:
     """Set up an energy dashboard without statistics."""
     hass.config.currency = "EUR"
     assert await async_setup_component(hass, "energy", {})
     await set_energy_prefs(hass, PREFS)
+    yield
+    if USES_V2_ENERGY_STORAGE:
+        await set_energy_prefs(hass, {"fixed_costs": []})
 
 
 def _options(result: Any, field: str) -> list[Any]:
@@ -885,6 +890,90 @@ async def test_options_recompute(hass: HomeAssistant) -> None:
     assert result["reason"] == "recomputing"
     assert entry.options["standing_charge"] == 14
     assert entry.options["recompute"] > 0
+
+
+async def test_setup_skips_household_with_ha_fixed_costs(hass: HomeAssistant) -> None:
+    """The standing charge step is skipped when HA already has electricity fixed costs."""
+    # Arrange
+    await set_energy_prefs(
+        hass,
+        {
+            **PREFS,
+            "fixed_costs": [
+                {
+                    "id": "base_fee",
+                    "resource": "electricity",
+                    "name": "Standing charge",
+                    "number_amount": 15.0,
+                    "entity_amount": None,
+                    "period": "month",
+                }
+            ],
+        },
+    )
+
+    # Act: complete setup without categories -> creates entry immediately after overview.
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": SOURCE_USER}
+    )
+    assert result["step_id"] == "user"
+    with patch(
+        "custom_components.electricity_lens.async_setup_entry", return_value=True
+    ):
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {"categories": []}
+        )
+
+    # Assert
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["result"].options == {}
+
+
+async def test_options_skips_household_with_ha_fixed_costs(
+    hass: HomeAssistant,
+) -> None:
+    """Options go straight to recompute when HA already provides electricity fixed costs."""
+    # Arrange
+    await set_energy_prefs(
+        hass,
+        {
+            **PREFS,
+            "fixed_costs": [
+                {
+                    "id": "base_fee",
+                    "resource": "electricity",
+                    "name": "Standing charge",
+                    "number_amount": 15.0,
+                    "entity_amount": None,
+                    "period": "month",
+                }
+            ],
+        },
+    )
+    entry = make_entry()
+    entry.add_to_hass(hass)
+
+    # Act
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+
+    # Assert
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "recompute"
+
+
+async def test_options_falls_back_to_menu_on_interface_error(
+    hass: HomeAssistant,
+) -> None:
+    """An unreadable energy dashboard still lets the user open the options menu."""
+    entry = make_entry()
+    entry.add_to_hass(hass)
+    with patch(
+        "custom_components.electricity_lens.config_flow.async_get_energy_setup",
+        side_effect=EnergyInterfaceError("broken"),
+    ):
+        result = await hass.config_entries.options.async_init(entry.entry_id)
+    assert result["type"] is FlowResultType.MENU
+    assert result["menu_options"] == ["household", "recompute"]
 
 
 def test_values_form_input_uses_the_categorys_price_fields() -> None:

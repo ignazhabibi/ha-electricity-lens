@@ -11,6 +11,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, tzinfo
 from math import log1p
+from typing import Literal
 
 from .const import FUELS
 
@@ -197,18 +198,31 @@ def combine_grid_prices(
     return GridPrices(mean=mean, paid=paid, low=low, high=high)
 
 
-def standing_charge_share(monthly: float, hour: float, time_zone: tzinfo) -> float:
+def standing_charge_share(
+    amount: float,
+    hour: float,
+    time_zone: tzinfo,
+    *,
+    period: Literal["day", "month", "year"] = "month",
+) -> float:
     """Return the standing charge of an hour: an even share of its day's.
 
-    Suppliers bill the standing charge by the day, so every day costs twelve
-    months over 365 days, whatever its month; a bill from the 12th to the 11th
-    then holds its days at the same price. Days begin at local midnight, so a
-    day with a change to or from summer time has an hour less or more.
+    Suppliers bill the standing charge by the day, so every day costs the same:
+    a daily amount as is, a monthly amount at twelve months over 365 days, a
+    yearly amount over 365 days. Days begin at local midnight, so a day with a
+    change to or from summer time has an hour less or more.
     """
     local = datetime.fromtimestamp(hour, time_zone)
     day = local.replace(hour=0, minute=0, second=0, microsecond=0)
     next_day = day + timedelta(days=1)
-    return monthly * 12 / 365 / ((next_day.timestamp() - day.timestamp()) / HOUR)
+    hours = (next_day.timestamp() - day.timestamp()) / HOUR
+    if period == "day":
+        daily = amount
+    elif period == "year":
+        daily = amount / 365
+    else:
+        daily = amount * 12 / 365
+    return daily / hours
 
 
 def pv_saving(

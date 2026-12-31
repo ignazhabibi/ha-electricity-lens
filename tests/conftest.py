@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Sequence
+from collections.abc import AsyncIterator, Sequence
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -272,12 +272,17 @@ async def set_energy_prefs(hass: HomeAssistant, prefs: dict[str, Any]) -> None:
     """
     manager = await async_get_manager(hass)
     update = _to_v2_prefs(prefs) if USES_V2_ENERGY_STORAGE else prefs
+    if not USES_V2_ENERGY_STORAGE and "fixed_costs" in prefs:
+        if manager.data is None:
+            await manager.async_update(update)  # type: ignore[arg-type]
+        if manager.data is not None:
+            manager.data["fixed_costs"] = prefs["fixed_costs"]  # type: ignore[typeddict-unknown-key]
     await manager.async_update(update)  # type: ignore[arg-type]
     await hass.async_block_till_done()
 
 
 @pytest.fixture
-async def energy(hass: HomeAssistant, data_start: datetime) -> None:
+async def energy(hass: HomeAssistant, data_start: datetime) -> AsyncIterator[None]:
     """Set up an energy dashboard with two days of statistics."""
     hass.config.currency = "EUR"
     assert await async_setup_component(hass, "energy", {})
@@ -285,6 +290,9 @@ async def energy(hass: HomeAssistant, data_start: datetime) -> None:
     for statistic_id, per_hour in FLOWS.items():
         import_hourly(hass, statistic_id, data_start, [0.0] + [per_hour] * (HOURS - 1))
     await async_wait_recording_done(hass)
+    yield
+    if USES_V2_ENERGY_STORAGE:
+        await set_energy_prefs(hass, {"fixed_costs": []})
 
 
 def make_entry(

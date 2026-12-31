@@ -12,7 +12,7 @@ import math
 from collections.abc import Awaitable, Callable, Iterable, Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import Any
+from typing import Any, Literal, cast
 
 from homeassistant.components.recorder import get_instance  # pyright: ignore[reportPrivateImportUsage]
 from homeassistant.components.recorder.history import state_changes_during_period
@@ -104,6 +104,19 @@ class Battery:
         )
 
 
+FixedCostPeriod = Literal["day", "month", "year"]
+_FIXED_COST_PERIODS: frozenset[str] = frozenset(("day", "month", "year"))
+
+
+@dataclass(frozen=True, slots=True)
+class FixedCost:
+    """One electricity fixed cost of the energy dashboard, such as a standing charge."""
+
+    period: FixedCostPeriod
+    amount: float | None = None
+    entity: str | None = None
+
+
 @dataclass(frozen=True, slots=True)
 class DeviceMeter:
     """One individual device of the energy dashboard."""
@@ -131,6 +144,8 @@ class EnergySetup:
     """Power sensors of the PV plants."""
     battery_power: tuple[str, ...] = ()
     """Power sensors of the batteries, positive while discharging."""
+    fixed_costs: tuple[FixedCost, ...] = ()
+    """Electricity fixed costs of the energy dashboard, since 2027.1."""
 
     @property
     def priced_grids(self) -> tuple[GridSource, ...]:
@@ -218,6 +233,29 @@ def _source_kind(source: Mapping[str, Any], *, is_v2: bool) -> str | None:
     return _V2_ELECTRICITY_TYPES.get(source_type)
 
 
+def _parse_fixed_costs(prefs: Mapping[str, Any]) -> tuple[FixedCost, ...]:
+    """Return the electricity fixed costs of the energy dashboard."""
+    fixed_costs: list[FixedCost] = []
+    for item in prefs.get("fixed_costs") or ():
+        if "resource" in item:
+            if item["resource"] != "electricity":
+                continue
+        elif item["type"] != "grid":
+            continue
+        period = item["period"]
+        if period not in _FIXED_COST_PERIODS:
+            raise EnergyInterfaceError(f"Unexpected fixed cost period: {period!r}")
+        amount = item.get("number_amount")
+        fixed_costs.append(
+            FixedCost(
+                period=cast(FixedCostPeriod, period),
+                amount=float(amount) if amount is not None else None,
+                entity=item.get("entity_amount"),
+            )
+        )
+    return tuple(fixed_costs)
+
+
 def parse_preferences(prefs: Mapping[str, Any] | None) -> EnergySetup:
     """Turn the energy dashboard's preferences into an EnergySetup."""
     if prefs is None:
@@ -272,7 +310,8 @@ def parse_preferences(prefs: Mapping[str, Any] | None) -> EnergySetup:
             )
             for device in raw_devices
         )
-    except (KeyError, TypeError) as err:
+        fixed_costs = _parse_fixed_costs(prefs)
+    except (KeyError, TypeError, ValueError) as err:
         raise EnergyInterfaceError(
             f"Unexpected energy preferences format: {err!r}"
         ) from err
@@ -285,6 +324,7 @@ def parse_preferences(prefs: Mapping[str, Any] | None) -> EnergySetup:
         grid_power=tuple(power["grid"]),
         solar_power=tuple(power["solar"]),
         battery_power=tuple(power["battery"]),
+        fixed_costs=fixed_costs,
     )
 
 

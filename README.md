@@ -138,7 +138,9 @@ administrators, no GitHub account required; on 2026.10, use HACS).
 1. **Overview:** shows what the energy dashboard provides and lets you enable
    optional savings categories (Solar, Heat pump, Electric car).
 2. **Household (optional):** monthly **standing charge**, billed daily
-   (`12 months / 365 days`) and added to grid costs.
+   (`12 months / 365 days`) and added to grid costs. Skipped when Home
+   Assistant's energy dashboard already configures electricity fixed costs,
+   which Electricity Lens reads automatically and spreads evenly by day.
 3. **Solar:** start date, optional purchase costs of the solar system (without
    battery) and battery (for its own payback). With Germany set as country,
    also the optional EEG 2009 **self-consumption bonus**
@@ -313,7 +315,8 @@ Home Assistant's statistics pickers under readable names.
 ## Changing things later
 
 - **Household** (**Configure** on the integration page): update the standing
-  charge (applies from the next full hour) or trigger a full **Recompute**.
+  charge (applies from the next full hour; hidden when Home Assistant's energy
+  dashboard configures electricity fixed costs) or trigger a full **Recompute**.
 - **Categories (subentries):** use **Reconfigure**, **Delete**, or add missing
   categories directly on the integration page. *Values from now on* apply from
   the next full hour; corrections to *Averages before the setup*, meters, or
